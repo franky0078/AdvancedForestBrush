@@ -129,7 +129,7 @@
 	<ChangeLog>
 		Latest changes:
 
-		- added reusable vegetation profiles that save plants, relative weights, brush density, and gap settings.
+		- added vegetation list profiles that save plants, relative weights, brush density, and gap settings.
 		- added fill gaps with a configurable minimum distance between new plants and nearby vegetation.
 	</ChangeLog>
 

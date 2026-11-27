@@ -17,6 +17,7 @@ namespace AdvancedForestBrush
         internal static ILog Log { get; private set; }
         public static Setting Settings { get; private set; }
         private static Func<bool> s_SingleTreeAddonEnabled;
+        private static bool s_VegetationSpacingChanged;
 
         internal static bool SingleTreeAddonEnabled => s_SingleTreeAddonEnabled?.Invoke() == true;
 
@@ -91,11 +92,31 @@ namespace AdvancedForestBrush
             updateSystem.UpdateBefore<ForestSinglePlantRotationSystem>(SystemUpdatePhase.PostTool);
         }
 
+        internal static void SetVegetationSpacing(int value)
+        {
+            var settings = Settings;
+            if (settings == null) return;
+
+            int previous = settings.VegetationSpacing;
+            settings.VegetationSpacing = value;
+            s_VegetationSpacingChanged |= previous != settings.VegetationSpacing;
+        }
+
+        internal static void SavePendingVegetationSpacing()
+        {
+            if (!s_VegetationSpacingChanged || Settings == null) return;
+
+            Settings.ApplyAndSave();
+            s_VegetationSpacingChanged = false;
+        }
+
         public void OnDispose()
         {
             Log?.Info("Advanced Forest Brush disposed");
             ForestBrushInput.Deactivate();
             s_SingleTreeAddonEnabled = null;
+
+            SavePendingVegetationSpacing();
 
             if (Settings != null)
             {

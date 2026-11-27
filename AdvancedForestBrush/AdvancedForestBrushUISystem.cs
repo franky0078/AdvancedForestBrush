@@ -213,12 +213,7 @@ namespace AdvancedForestBrush
                 Mod.Settings.FillVegetationGaps = !Mod.Settings.FillVegetationGaps;
                 Mod.Settings.ApplyAndSave();
             }));
-            AddBinding(new TriggerBinding<int>(Mod.Id, "SetVegetationSpacing", value =>
-            {
-                if (Mod.Settings == null) return;
-                Mod.Settings.VegetationSpacing = value;
-                Mod.Settings.ApplyAndSave();
-            }));
+            AddBinding(new TriggerBinding<int>(Mod.Id, "SetVegetationSpacing", Mod.SetVegetationSpacing));
             AddBinding(new TriggerBinding<string>(Mod.Id, "SavePaletteWindowLayout", SavePaletteWindowLayout));
             AddBinding(new TriggerBinding<int>(Mod.Id, "RemoveVegetation", ForestVegetationPalette.Remove));
             AddBinding(new TriggerBinding<int, int>(Mod.Id, "SetVegetationWeight", ForestVegetationPalette.SetWeight));
@@ -413,6 +408,7 @@ namespace AdvancedForestBrush
 
         private void ClosePanel(bool restorePreviousTool)
         {
+            Mod.SavePendingVegetationSpacing();
             ForestBrushState.PanelVisible = false;
             ForestBrushState.SingleTreeMode = false;
             ForestVegetationPalette.Active = false;

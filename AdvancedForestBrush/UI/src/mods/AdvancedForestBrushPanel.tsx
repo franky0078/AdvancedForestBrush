@@ -127,6 +127,7 @@ type NumberControlProps = {
     downTooltip: string;
     upTooltip: string;
     tooltipText?: string;
+    labelOnlyTooltip?: boolean;
 };
 
 const NumberControl = ({
@@ -139,7 +140,8 @@ const NumberControl = ({
     onChange,
     downTooltip,
     upTooltip,
-    tooltipText
+    tooltipText,
+    labelOnlyTooltip = false
 }: NumberControlProps) => {
     const [draft, setDraft] = useState<string | null>(null);
     const clamp = (next: number) => Math.min(max, Math.max(min, next));
@@ -156,13 +158,15 @@ const NumberControl = ({
         const base = draft !== null && draft.trim() !== "" && Number.isFinite(typed)
             ? clamp(typed) : value;
         setDraft(null);
-        onChange(clamp(base + direction * step));
+        const next = clamp(base + direction * step);
+        if (next !== value) onChange(next);
     };
     const row = (
         <div className={styles.settingRow}>
-            <div className={classNames(styles.settingLabel, label.length > 15 && styles.longLabel)}>{label}</div>
+            <div className={classNames(styles.settingLabel, label.length > 15 && styles.longLabel)}
+                title={labelOnlyTooltip ? tooltipText : undefined}>{label}</div>
             <div className={styles.numberControl}>
-                <button title={downTooltip} onMouseDown={event => event.preventDefault()} onClick={() => stepBy(-1)}><Chevron /></button>
+                <button aria-label={downTooltip} title={labelOnlyTooltip ? undefined : downTooltip} onMouseDown={event => event.preventDefault()} onClick={() => stepBy(-1)}><Chevron /></button>
                 <div className={styles.numberValue}>
                     <input
                         type="number"
@@ -184,18 +188,39 @@ const NumberControl = ({
                     />
                     <span>{unit}</span>
                 </div>
-                <button title={upTooltip} disabled={draft === null && value >= max} onMouseDown={event => event.preventDefault()} onClick={() => stepBy(1)}><Chevron up /></button>
+                <button aria-label={upTooltip} title={labelOnlyTooltip ? undefined : upTooltip} disabled={draft === null && value >= max} onMouseDown={event => event.preventDefault()} onClick={() => stepBy(1)}><Chevron up /></button>
             </div>
         </div>
     );
 
-    if (!tooltipText) return row;
+    if (!tooltipText || labelOnlyTooltip) return row;
     const resolver = VanillaComponentResolver.instance;
     const Tooltip = resolver.Tooltip;
     const theme = resolver.descriptionTooltipTheme;
     return Tooltip
         ? <Tooltip tooltip={<><div className={theme?.title}>{label}</div><div className={theme?.content}>{tooltipText}</div></>}>{row}</Tooltip>
         : row;
+};
+
+const VegetationSpacingControl = ({ label, tooltipText, downTooltip, upTooltip }: {
+    label: string; tooltipText: string; downTooltip: string; upTooltip: string;
+}) => {
+    const value = useValue(vegetationSpacing$);
+    return <NumberControl label={label} value={value} min={1} max={50} step={1} unit="m"
+        downTooltip={downTooltip} upTooltip={upTooltip} tooltipText={tooltipText} labelOnlyTooltip
+        onChange={next => fire("SetVegetationSpacing", Math.round(next))} />;
+};
+
+const VegetationProfileUpdateButton = ({ activeProfile, label }: {
+    activeProfile: string; label: string;
+}) => {
+    const hasChanges = useValue(canUpdateVegetationProfile$);
+    const canUpdate = Boolean(activeProfile) && hasChanges;
+    return <button type="button" disabled={!canUpdate}
+        className={classNames(!canUpdate && styles.profileUpdateDisabled)}
+        onClick={() => {
+            if (canUpdate) fire("UpdateVegetationProfile", activeProfile);
+        }}>{label}</button>;
 };
 
 const VegetationWeightInput = ({ name, label, tooltip, value, onChange }: {
@@ -241,12 +266,9 @@ export const AdvancedForestBrushPanel = () => {
     const panelVisible = useValue(panelVisible$);
     const profileNamesJson = useValue(vegetationProfiles$);
     const activeVegetationProfile = useValue(activeVegetationProfile$);
-    const hasProfileChanges = useValue(canUpdateVegetationProfile$);
-    const canUpdateVegetationProfile = Boolean(activeVegetationProfile) && hasProfileChanges;
     const vegetationProfileStorageError = useValue(vegetationProfileStorageError$);
     const missingProfileVegetation = useValue(missingProfileVegetation$);
     const fillVegetationGaps = useValue(fillVegetationGaps$);
-    const vegetationSpacing = useValue(vegetationSpacing$);
     const [profileRow, setProfileRow] = useState<"saved" | "new" | null>(null);
     const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
     const profileToggleRef = useRef<HTMLButtonElement | null>(null);
@@ -756,30 +778,35 @@ export const AdvancedForestBrushPanel = () => {
             brushStrengthTitle
         ].map(normalizeLabel).filter(Boolean));
 
-        const hideExternalBrushRows = () => {
-            const ownPanel = panelRef.current;
-            const elements = Array.from(
-                document.querySelectorAll<HTMLElement>("div,span")
-            );
+        const hideExternalBrushRow = (element: HTMLElement) => {
+            if (panelRef.current?.contains(element) ||
+                !externalBrushLabels.has(normalizeLabel(element.textContent || ""))) return;
 
-            for (const element of elements) {
-                if (ownPanel?.contains(element) ||
-                    !externalBrushLabels.has(
-                        normalizeLabel(element.textContent || "")
-                    )) {
-                    continue;
-                }
+            const row = element.parentElement;
+            if (!row || hiddenRows.has(row)) return;
 
-                const row = element.parentElement;
-                if (!row || hiddenRows.has(row)) continue;
-
-                hiddenRows.set(row, row.style.display);
-                row.style.setProperty("display", "none", "important");
-            }
+            hiddenRows.set(row, row.style.display);
+            row.style.setProperty("display", "none", "important");
         };
 
-        hideExternalBrushRows();
-        const observer = new MutationObserver(hideExternalBrushRows);
+        document.querySelectorAll<HTMLElement>("div,span").forEach(hideExternalBrushRow);
+        const observer = new MutationObserver(records => {
+            const ownPanel = panelRef.current;
+            for (const record of records) {
+                if (ownPanel?.contains(record.target)) continue;
+                for (const node of Array.from(record.addedNodes)) {
+                    if (ownPanel?.contains(node)) continue;
+
+                    if (node instanceof HTMLElement) {
+                        if (node.matches("div,span")) hideExternalBrushRow(node);
+                        node.querySelectorAll<HTMLElement>("div,span").forEach(hideExternalBrushRow);
+                    } else if (node.nodeType === Node.TEXT_NODE &&
+                        record.target instanceof HTMLElement && record.target.matches("div,span")) {
+                        hideExternalBrushRow(record.target);
+                    }
+                }
+            }
+        });
         observer.observe(document.body, { childList: true, subtree: true });
 
         return () => {
@@ -1044,9 +1071,8 @@ export const AdvancedForestBrushPanel = () => {
                         </div>
 
                         {!singleTree && fillVegetationGaps &&
-                            <NumberControl label={t.spacing} value={vegetationSpacing}
-                                min={1} max={50} step={1} unit="m" downTooltip={t.minus} upTooltip={t.plus}
-                                tooltipText={t.spacingTip} onChange={value => fire("SetVegetationSpacing", Math.round(value))} />}
+                            <VegetationSpacingControl label={t.spacing} tooltipText={t.spacingTip}
+                                downTooltip={t.minus} upTooltip={t.plus} />}
 
                         {!singleTree && <>
                             {pathForest && <div className={styles.noiseSettings}>
@@ -1214,13 +1240,7 @@ export const AdvancedForestBrushPanel = () => {
                                             }}>{name}</button>)}
                                     </div>}
                                 </div>
-                                <button type="button" disabled={!canUpdateVegetationProfile}
-                                    className={classNames(!canUpdateVegetationProfile && styles.profileUpdateDisabled)}
-                                    onClick={() => {
-                                        if (canUpdateVegetationProfile) fire("UpdateVegetationProfile", activeVegetationProfile);
-                                    }}>
-                                    {t.updateProfile}
-                                </button>
+                                <VegetationProfileUpdateButton activeProfile={activeVegetationProfile} label={t.updateProfile} />
                                 <button type="button" disabled={!activeVegetationProfile} aria-label={t.deleteProfile}
                                     title={paletteTitle(t.deleteProfile)} onClick={() => fire("DeleteVegetationProfile", activeVegetationProfile)}>
                                     ×
