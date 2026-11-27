@@ -22,7 +22,10 @@ namespace AdvancedForestBrush
         private float m_PreviousBrushStrength;
         private bool m_OwnsObjectToolState;
         private int m_ShortcutAddFrames;
+        private int m_ShortcutPrefabIndex;
+        private bool m_ShortcutConfirmed;
         private EntityQuery m_PlantPrefabs;
+        private ForestVegetationProfiles m_VegetationProfiles;
         private readonly System.Random m_PathSeedRandom = new System.Random();
 
         public override GameMode gameMode => GameMode.GameOrEditor;
@@ -33,9 +36,13 @@ namespace AdvancedForestBrush
             m_ToolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
             m_ObjectToolSystem = World.GetOrCreateSystemManaged<ObjectToolSystem>();
             m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
-            m_PlantPrefabs = GetEntityQuery(ComponentType.ReadOnly<PlantData>());
-            ForestSpeciesPalette.Clear();
-            ForestSpeciesPalette.Active = false;
+            m_VegetationProfiles = new ForestVegetationProfiles(EntityManager, m_PrefabSystem);
+            m_PlantPrefabs = GetEntityQuery(new EntityQueryDesc
+            {
+                Any = new[] { ComponentType.ReadOnly<PlantData>(), ComponentType.ReadOnly<TreeData>() }
+            });
+            ForestVegetationPalette.Clear();
+            ForestVegetationPalette.Active = false;
 
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "IsVisible", IsVegetationContext));
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "PanelVisible", () => ForestBrushState.PanelVisible));
@@ -78,18 +85,25 @@ namespace AdvancedForestBrush
                 (settings, value) => settings.RandomRotationMax = value, 360);
             AddRotationOption("RandomRotationChance", settings => settings.RandomRotationChance,
                 (settings, value) => settings.RandomRotationChance = value, 100);
-            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "SpeciesPalette", () => ForestSpeciesPalette.NamesJson));
-            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "SpeciesIcons", () => ForestSpeciesPalette.IconsJson));
-            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "SpeciesWeights", () => ForestSpeciesPalette.WeightsJson));
-            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "SpeciesPaletteActive", () => ForestSpeciesPalette.Active));
+            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "VegetationPalette", () => ForestVegetationPalette.NamesJson));
+            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "VegetationIcons", () => ForestVegetationPalette.IconsJson));
+            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "VegetationWeights", () => ForestVegetationPalette.WeightsJson));
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "VegetationPaletteActive", () => ForestVegetationPalette.Active));
+            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "VegetationProfiles", () => m_VegetationProfiles.NamesJson));
+            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "ActiveVegetationProfile", () => m_VegetationProfiles.ActiveName));
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "CanUpdateVegetationProfile", () => m_VegetationProfiles.CanUpdate));
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "VegetationProfileStorageError", () => m_VegetationProfiles.StorageError));
+            AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "MissingProfileVegetation", () => m_VegetationProfiles.MissingVegetation));
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "FillVegetationGaps", () => Mod.Settings?.FillVegetationGaps == true));
+            AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "VegetationSpacing", () => Mod.Settings?.VegetationSpacing ?? 6));
             AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "PaletteWindowLayout", () =>
                 $"{Mod.Settings?.PaletteWindowLeft ?? -1},{Mod.Settings?.PaletteWindowTop ?? -1},{Mod.Settings?.PaletteWindowHeight ?? 320}"));
-            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "CurrentSpecies", () => IsVegetationContext() ? m_ToolSystem.activePrefab.name : ""));
+            AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "AddableVegetationIndex", GetAddableVegetationIndex));
             AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "Density", () => ForestBrushState.DensityPercent));
             AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "NoiseMode", () => (int)ForestBrushState.NoiseMode));
             AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "NoiseScale", () => ForestBrushState.NoiseScale));
             AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "NoiseStrength", () => ForestBrushState.NoiseStrength));
-            AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "SpeciesGrouping", () => ForestBrushState.SpeciesGrouping));
+            AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "VegetationGrouping", () => ForestBrushState.VegetationGrouping));
             AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "Shape", () => (int)ForestBrushState.Shape));
             AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "ShapeWidth", () => ForestBrushState.ShapeWidth));
             AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "ShapeLength", () => ForestBrushState.ShapeLength));
@@ -167,7 +181,6 @@ namespace AdvancedForestBrush
             }));
             AddBinding(new TriggerBinding(Mod.Id, "RerollPathForest", () =>
             {
-                // A nonzero random offset guarantees a different seed without a retry loop.
                 ForestBrushState.PathSeed = 1 +
                     (ForestBrushState.PathSeed - 1 + m_PathSeedRandom.Next(1, 999999)) % 999999;
                 if (Mod.Settings != null)
@@ -183,20 +196,39 @@ namespace AdvancedForestBrush
             AddBinding(new TriggerBinding<int>(Mod.Id, "ToggleTreeAge", age =>
                 SetTreeAgeMask((Mod.Settings?.TreeAgeMask ?? (int)AgeMask.Mature) ^ age)));
             AddBinding(new TriggerBinding(Mod.Id, "TogglePanel", TogglePanel));
-            AddBinding(new TriggerBinding(Mod.Id, "AddCurrentSpecies", AddCurrentSpecies));
-            AddBinding(new TriggerBinding(Mod.Id, "TryAddSpeciesShortcut", TryAddSpeciesShortcut));
-            AddBinding(new TriggerBinding<int>(Mod.Id, "TryAddCatalogSpeciesShortcut", TryAddCatalogSpeciesShortcut));
-            AddBinding(new TriggerBinding(Mod.Id, "ToggleSpeciesPalette", () => ForestSpeciesPalette.Active = !ForestSpeciesPalette.Active));
+            AddBinding(new TriggerBinding<int>(Mod.Id, "AddCurrentVegetation", AddVegetationByIndex));
+            AddBinding(new TriggerBinding<int>(Mod.Id, "QueueVegetationShortcut", QueueVegetationShortcut));
+            AddBinding(new TriggerBinding(Mod.Id, "ToggleVegetationPalette", () =>
+            {
+                ForestVegetationPalette.Active = !ForestVegetationPalette.Active;
+                m_ShortcutAddFrames = 0;
+            }));
+            AddBinding(new TriggerBinding<string>(Mod.Id, "CreateVegetationProfile", m_VegetationProfiles.Create));
+            AddBinding(new TriggerBinding<string>(Mod.Id, "UpdateVegetationProfile", m_VegetationProfiles.Update));
+            AddBinding(new TriggerBinding<string>(Mod.Id, "LoadVegetationProfile", m_VegetationProfiles.Load));
+            AddBinding(new TriggerBinding<string>(Mod.Id, "DeleteVegetationProfile", m_VegetationProfiles.Delete));
+            AddBinding(new TriggerBinding(Mod.Id, "ToggleFillVegetationGaps", () =>
+            {
+                if (Mod.Settings == null) return;
+                Mod.Settings.FillVegetationGaps = !Mod.Settings.FillVegetationGaps;
+                Mod.Settings.ApplyAndSave();
+            }));
+            AddBinding(new TriggerBinding<int>(Mod.Id, "SetVegetationSpacing", value =>
+            {
+                if (Mod.Settings == null) return;
+                Mod.Settings.VegetationSpacing = value;
+                Mod.Settings.ApplyAndSave();
+            }));
             AddBinding(new TriggerBinding<string>(Mod.Id, "SavePaletteWindowLayout", SavePaletteWindowLayout));
-            AddBinding(new TriggerBinding<int>(Mod.Id, "RemoveSpecies", ForestSpeciesPalette.Remove));
-            AddBinding(new TriggerBinding<int, int>(Mod.Id, "SetSpeciesWeight", ForestSpeciesPalette.SetWeight));
-            AddBinding(new TriggerBinding(Mod.Id, "ClearSpecies", ForestSpeciesPalette.Clear));
+            AddBinding(new TriggerBinding<int>(Mod.Id, "RemoveVegetation", ForestVegetationPalette.Remove));
+            AddBinding(new TriggerBinding<int, int>(Mod.Id, "SetVegetationWeight", ForestVegetationPalette.SetWeight));
+            AddBinding(new TriggerBinding(Mod.Id, "ClearVegetation", ForestVegetationPalette.Clear));
             AddBinding(new TriggerBinding<int>(Mod.Id, "SetDensity", value => ForestBrushState.SetDensity(value)));
             AddBinding(new TriggerBinding<int>(Mod.Id, "StepDensity", direction => ForestBrushState.StepDensity(direction)));
             AddBinding(new TriggerBinding<int>(Mod.Id, "SetNoiseMode", value => ForestBrushState.NoiseMode = (ForestNoiseMode)math.clamp(value, 0, 4)));
             AddBinding(new TriggerBinding<int>(Mod.Id, "SetNoiseScale", value => ForestBrushState.NoiseScale = math.clamp(value, 10, 200)));
             AddBinding(new TriggerBinding<int>(Mod.Id, "SetNoiseStrength", value => ForestBrushState.NoiseStrength = math.clamp(value, 0, 100)));
-            AddBinding(new TriggerBinding<int>(Mod.Id, "SetSpeciesGrouping", value => ForestBrushState.SpeciesGrouping = math.clamp(value, 0, 3)));
+            AddBinding(new TriggerBinding<int>(Mod.Id, "SetVegetationGrouping", value => ForestBrushState.VegetationGrouping = math.clamp(value, 0, 3)));
             AddBinding(new TriggerBinding<int>(Mod.Id, "SetShape", SetShape));
             AddBinding(new TriggerBinding<int>(Mod.Id, "SetShapeWidth", SetShapeWidth));
             AddBinding(new TriggerBinding<int>(Mod.Id, "SetShapeLength", SetShapeLength));
@@ -265,9 +297,14 @@ namespace AdvancedForestBrush
 
             ForestBrushInput.Activate();
             ForestBrushInput.Update();
-            if (m_ShortcutAddFrames > 0 && --m_ShortcutAddFrames == 0)
+            if (m_ShortcutAddFrames > 0)
             {
-                AddCurrentSpecies();
+                m_ShortcutConfirmed |= ForestBrushInput.IsAddingVegetation;
+                if (--m_ShortcutAddFrames == 0 && m_ShortcutConfirmed)
+                {
+                    int prefabIndex = m_ShortcutPrefabIndex > 0 ? m_ShortcutPrefabIndex : GetAddableVegetationIndex();
+                    AddVegetationByIndex(prefabIndex);
+                }
             }
 
             if (ForestBrushState.SingleTreeMode)
@@ -317,47 +354,41 @@ namespace AdvancedForestBrush
             AcquireObjectToolState();
         }
 
-        private void AddCurrentSpecies()
+        private bool IsPaletteOpen =>
+            ForestBrushState.PanelVisible && !ForestBrushState.SingleTreeMode && ForestVegetationPalette.Active;
+
+        private int GetAddableVegetationIndex() =>
+            IsPaletteOpen && TryGetCurrentVegetation(out _, out Entity entity) &&
+            !ForestVegetationPalette.Prefabs.Contains(entity) ? entity.Index : 0;
+
+        private void AddVegetationByIndex(int prefabIndex)
         {
-            if (IsVegetationContext() &&
-                m_PrefabSystem.TryGetEntity(m_ToolSystem.activePrefab, out Entity entity))
+            if (prefabIndex <= 0 || !IsPaletteOpen) return;
+
+            if (TryGetCurrentVegetation(out PrefabBase prefab, out Entity current) && current.Index == prefabIndex)
             {
-                AddSpecies(entity, m_ToolSystem.activePrefab);
+                ForestVegetationPalette.Add(current, prefab);
+                return;
             }
-        }
-
-        private static void AddSpecies(Entity entity, PrefabBase prefab)
-        {
-            string icon = ImageSystem.GetThumbnail(prefab);
-            if (string.IsNullOrEmpty(icon)) icon = ImageSystem.GetIcon(prefab);
-            ForestSpeciesPalette.Add(entity, prefab.name, icon);
-        }
-
-        private bool CanAddSpeciesWithShortcut() =>
-            ForestBrushState.PanelVisible && !ForestBrushState.SingleTreeMode &&
-            ForestSpeciesPalette.Active && ForestBrushInput.IsAddingSpecies;
-
-        private void TryAddCatalogSpeciesShortcut(int prefabIndex)
-        {
-            if (prefabIndex <= 0 || !CanAddSpeciesWithShortcut()) return;
 
             using var plants = m_PlantPrefabs.ToEntityArray(Allocator.Temp);
             foreach (var plant in plants)
             {
                 if (plant.Index != prefabIndex) continue;
-                if (m_PrefabSystem.TryGetPrefab<PrefabBase>(plant, out var prefab))
-                    AddSpecies(plant, prefab);
+                if (m_PrefabSystem.TryGetPrefab<PrefabBase>(plant, out prefab))
+                    ForestVegetationPalette.Add(plant, prefab);
                 return;
             }
         }
 
-        private void TryAddSpeciesShortcut()
+        private void QueueVegetationShortcut(int prefabIndex)
         {
-            if (CanAddSpeciesWithShortcut())
-            {
-                // Allow the game's asset selection to finish before reading activePrefab.
-                m_ShortcutAddFrames = 2;
-            }
+            if (!IsPaletteOpen) return;
+
+            // Cohtml may deliver the click before the game samples the shortcut or updates selection.
+            m_ShortcutPrefabIndex = prefabIndex;
+            m_ShortcutConfirmed = ForestBrushInput.IsAddingVegetation;
+            m_ShortcutAddFrames = 2;
         }
 
         private void AcquireObjectToolState()
@@ -384,7 +415,7 @@ namespace AdvancedForestBrush
         {
             ForestBrushState.PanelVisible = false;
             ForestBrushState.SingleTreeMode = false;
-            ForestSpeciesPalette.Active = false;
+            ForestVegetationPalette.Active = false;
             ForestBrushState.PointerOverUI = false;
             ForestBrushState.HasValidCursor = false;
             ForestBrushInput.Deactivate();
@@ -395,8 +426,6 @@ namespace AdvancedForestBrush
                 return;
             }
 
-
-            // values into the normal controller after closing.
             m_ObjectToolSystem.brushSize = m_PreviousBrushSize;
             m_ObjectToolSystem.brushStrength = m_PreviousBrushStrength;
             m_ObjectToolSystem.mode = m_PreviousMode;
@@ -510,22 +539,23 @@ namespace AdvancedForestBrush
                 math.max(10f, ForestBrushState.PolygonBoundingRadius * 3f);
         }
 
-        private bool IsVegetationContext()
-        {
-            if ((m_ToolSystem.activeTool != m_ObjectToolSystem &&
-                 m_ToolSystem.activeTool?.toolID != "Tree Controller Tool") ||
-                m_ToolSystem.activePrefab == null ||
-                !m_PrefabSystem.TryGetEntity(m_ToolSystem.activePrefab, out Entity prefabEntity))
-            {
-                return false;
-            }
+        private bool IsVegetationContext() =>
+            (m_ToolSystem.activeTool == m_ObjectToolSystem ||
+             m_ToolSystem.activeTool?.toolID == "Tree Controller Tool") &&
+            TryGetCurrentVegetation(out _, out _);
 
-            return EntityManager.HasComponent<PlantData>(prefabEntity) || EntityManager.HasComponent<TreeData>(prefabEntity);
+        private bool TryGetCurrentVegetation(out PrefabBase prefab, out Entity entity)
+        {
+            prefab = m_ToolSystem.activePrefab;
+            entity = Entity.Null;
+            return prefab != null && m_PrefabSystem.TryGetEntity(prefab, out entity) &&
+                (EntityManager.HasComponent<PlantData>(entity) || EntityManager.HasComponent<TreeData>(entity));
         }
 
         protected override void OnDestroy()
         {
             ClosePanel(true);
+            ForestVegetationPalette.Clear();
             base.OnDestroy();
         }
     }

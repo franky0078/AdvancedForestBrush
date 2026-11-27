@@ -20,10 +20,9 @@ namespace AdvancedForestBrush
     [SettingsUIKeyboardAction(kRotateAction, ActionType.Button,
         SettingsUIInputActionAttribute.kDefaultRebindOptions,
         ModifierOptions.Allow, true, usages: new[] { Usages.kToolUsage })]
-    [SettingsUIMouseAction(kAddSpeciesAction, ActionType.Button,
-        SettingsUIInputActionAttribute.kDefaultRebindOptions,
-        ModifierOptions.Allow, true, usages: new[] { Usages.kToolUsage })]
-    [SettingsUIKeyboardAction(kAddSpeciesAction, ActionType.Button,
+    [SettingsUIMouseAction(kAddVegetationAction, ActionType.Button,
+        RebindOptions.All, ModifierOptions.Allow, true, usages: new[] { Usages.kToolUsage })]
+    [SettingsUIKeyboardAction(kAddVegetationAction, ActionType.Button,
         SettingsUIInputActionAttribute.kDefaultRebindOptions,
         ModifierOptions.Allow, true, usages: new[] { Usages.kToolUsage })]
     public sealed class Setting : ModSetting
@@ -38,7 +37,8 @@ namespace AdvancedForestBrush
         public const string kAboutGroup = "About";
         public const string kRotationGroup = "VegetationRotation";
         public const string kRotateAction = "RotateBrush";
-        public const string kAddSpeciesAction = "AddSpeciesToList";
+        // The game uses this ID to restore existing custom key bindings.
+        public const string kAddVegetationAction = "AddSpeciesToList";
 
         [SettingsUISection(kControlsSection, kControlsGroup)]
         [SettingsUIMouseBinding(BindingMouse.Right, kRotateAction, ctrl: true)]
@@ -49,11 +49,11 @@ namespace AdvancedForestBrush
         public ProxyBinding RotateKeyboard { get; set; }
 
         [SettingsUISection(kControlsSection, kControlsGroup)]
-        [SettingsUIMouseBinding(BindingMouse.Left, kAddSpeciesAction, ctrl: true)]
+        [SettingsUIMouseBinding(BindingMouse.Left, kAddVegetationAction, ctrl: true)]
         public ProxyBinding AddSpeciesMouse { get; set; }
 
         [SettingsUISection(kControlsSection, kControlsGroup)]
-        [SettingsUIKeyboardBinding(BindingKeyboard.None, kAddSpeciesAction)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.None, kAddVegetationAction)]
         public ProxyBinding AddSpeciesKeyboard { get; set; }
 
         [SettingsUISection(kControlsSection, kControlsGroup)]
@@ -77,9 +77,10 @@ namespace AdvancedForestBrush
         private ForestNoiseMode m_DefaultNoiseMode;
         private int m_DefaultNoiseScale;
         private int m_DefaultNoiseStrength;
-        private ForestSpeciesGrouping m_DefaultSpeciesGrouping;
+        private ForestVegetationGrouping m_DefaultVegetationGrouping;
         private bool m_EnableDiagnosticLogging;
         private int m_TreeAgeMask;
+        private int m_VegetationSpacing;
 
         [SettingsUIHidden]
         public int TreeAgeMask
@@ -101,6 +102,27 @@ namespace AdvancedForestBrush
 
         [SettingsUIHidden]
         public int PaletteWindowHeight { get; set; }
+
+        // Serialized keys retained for settings from earlier versions.
+        [SettingsUIHidden]
+        public string SpeciesProfiles { get; set; } = "";
+
+        [SettingsUIHidden]
+        public ForestVegetationGrouping DefaultSpeciesGrouping
+        {
+            get => DefaultVegetationGrouping;
+            set => DefaultVegetationGrouping = value;
+        }
+
+        [SettingsUIHidden]
+        public bool FillVegetationGaps { get; set; }
+
+        [SettingsUIHidden]
+        public int VegetationSpacing
+        {
+            get => m_VegetationSpacing;
+            set => m_VegetationSpacing = math.clamp(value, 1, 50);
+        }
 
         [SettingsUIHidden]
         public int PathGap { get; set; }
@@ -233,18 +255,17 @@ namespace AdvancedForestBrush
         }
 
         [SettingsUISection(kSection, kDefaultsGroup)]
-        public ForestSpeciesGrouping DefaultSpeciesGrouping
+        public ForestVegetationGrouping DefaultVegetationGrouping
         {
-            get => m_DefaultSpeciesGrouping;
+            get => m_DefaultVegetationGrouping;
             set
             {
-                m_DefaultSpeciesGrouping = (ForestSpeciesGrouping)math.clamp((int)value, 0, 3);
-                ForestBrushState.SpeciesGrouping = (int)m_DefaultSpeciesGrouping;
+                m_DefaultVegetationGrouping = (ForestVegetationGrouping)math.clamp((int)value, 0, 3);
+                ForestBrushState.VegetationGrouping = (int)m_DefaultVegetationGrouping;
             }
         }
 
-        // Retain the old fields for loading settings written by earlier versions.
-        // A missing mode falls back to those fields, independently of load order.
+        // Missing preview modes fall back to legacy settings regardless of load order.
         private int m_ForestPreviewMode = -1;
         private int m_RoadPreviewMode = -1;
 
@@ -352,11 +373,13 @@ namespace AdvancedForestBrush
             DefaultNoiseMode = ForestNoiseMode.Uniform;
             DefaultNoiseScale = 45;
             DefaultNoiseStrength = 50;
-            DefaultSpeciesGrouping = ForestSpeciesGrouping.Off;
+            DefaultVegetationGrouping = ForestVegetationGrouping.Off;
             EnableDiagnosticLogging = false;
             PaletteWindowLeft = -1;
             PaletteWindowTop = -1;
             PaletteWindowHeight = 320;
+            FillVegetationGaps = false;
+            VegetationSpacing = 6;
         }
 
         public void ApplyToState()
@@ -376,7 +399,7 @@ namespace AdvancedForestBrush
             ForestBrushState.NoiseMode = DefaultNoiseMode;
             ForestBrushState.NoiseScale = DefaultNoiseScale;
             ForestBrushState.NoiseStrength = DefaultNoiseStrength;
-            ForestBrushState.SpeciesGrouping = (int)DefaultSpeciesGrouping;
+            ForestBrushState.VegetationGrouping = (int)DefaultVegetationGrouping;
         }
     }
 }

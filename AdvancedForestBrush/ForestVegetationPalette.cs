@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Game.Prefabs;
+using Game.UI;
 using Unity.Entities;
 
 namespace AdvancedForestBrush
 {
 
-    public static class ForestSpeciesPalette
+    public static class ForestVegetationPalette
     {
         public static bool Active;
         public static readonly List<Entity> Prefabs = new List<Entity>();
@@ -27,7 +29,6 @@ namespace AdvancedForestBrush
 
         public static Entity Select(uint hash)
         {
-            // Zero-weight entries remain in the list but are never placed.
             if (TotalWeight == 0) return Entity.Null;
             int choice = (int)(hash % (uint)TotalWeight);
             for (int i = 0; i < Weights.Count; i++)
@@ -38,10 +39,12 @@ namespace AdvancedForestBrush
             return Entity.Null;
         }
 
+        internal static int GetWeight(int index) => Weights[index];
+
         public static string NamesJson => StringListJson(Names);
         public static string IconsJson => StringListJson(Icons);
 
-        private static string StringListJson(List<string> values)
+        internal static string StringListJson(List<string> values)
         {
             var json = new StringBuilder("[");
             for (int i = 0; i < values.Count; i++)
@@ -51,12 +54,19 @@ namespace AdvancedForestBrush
                 foreach (char c in values[i])
                 {
                     if (c == '"' || c == '\\') json.Append('\\');
-                    if (c < 32) json.Append(' ');
+                    if (c < 32) json.Append("\\u").Append(((int)c).ToString("x4"));
                     else json.Append(c);
                 }
                 json.Append('"');
             }
             return json.Append(']').ToString();
+        }
+
+        internal static void Add(Entity entity, PrefabBase prefab)
+        {
+            string icon = ImageSystem.GetThumbnail(prefab);
+            if (string.IsNullOrEmpty(icon)) icon = ImageSystem.GetIcon(prefab);
+            Add(entity, prefab.name, icon);
         }
 
         public static void Add(Entity prefab, string name, string icon)

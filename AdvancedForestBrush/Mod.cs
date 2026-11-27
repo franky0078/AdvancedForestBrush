@@ -41,7 +41,6 @@ namespace AdvancedForestBrush
             }
             catch
             {
-                // A logging failure must not interrupt the brush.
             }
         }
 
@@ -83,9 +82,9 @@ namespace AdvancedForestBrush
             updateSystem.UpdateAt<ForestBrushOverlaySystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<AdvancedForestBrushUISystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<ForestBrushTooltipSystem>(SystemUpdatePhase.UITooltip);
-            updateSystem.UpdateBefore<ForestPlacementFilterSystem, ForestSpeciesPlacementSystem>(
+            updateSystem.UpdateBefore<ForestPlacementFilterSystem, ForestVegetationPlacementSystem>(
                 SystemUpdatePhase.Modification1);
-            updateSystem.UpdateBefore<ForestSpeciesPlacementSystem, GenerateObjectsSystem>(
+            updateSystem.UpdateBefore<ForestVegetationPlacementSystem, GenerateObjectsSystem>(
                 SystemUpdatePhase.Modification1);
             updateSystem.UpdateBefore<ForestTreePreserveAgeSystem, ApplyObjectsSystem>(
                 SystemUpdatePhase.ApplyTool);

@@ -13,12 +13,19 @@ const visible$ = bindValue<boolean>(mod.id, "IsVisible");
 const panelVisible$ = bindValue<boolean>(mod.id, "PanelVisible");
 const singleTreeAvailable$ = bindValue<boolean>(mod.id, "SingleTreeAvailable", false);
 const singleTreeMode$ = bindValue<boolean>(mod.id, "SingleTreeMode", false);
-const speciesPalette$ = bindValue<string>(mod.id, "SpeciesPalette");
-const speciesIcons$ = bindValue<string>(mod.id, "SpeciesIcons");
-const speciesWeights$ = bindValue<string>(mod.id, "SpeciesWeights");
-const speciesPaletteActive$ = bindValue<boolean>(mod.id, "SpeciesPaletteActive");
+const vegetationProfiles$ = bindValue<string>(mod.id, "VegetationProfiles", "[]");
+const activeVegetationProfile$ = bindValue<string>(mod.id, "ActiveVegetationProfile", "");
+const vegetationProfileStorageError$ = bindValue<boolean>(mod.id, "VegetationProfileStorageError", false);
+const canUpdateVegetationProfile$ = bindValue<boolean>(mod.id, "CanUpdateVegetationProfile", false);
+const missingProfileVegetation$ = bindValue<number>(mod.id, "MissingProfileVegetation", 0);
+const fillVegetationGaps$ = bindValue<boolean>(mod.id, "FillVegetationGaps", false);
+const vegetationSpacing$ = bindValue<number>(mod.id, "VegetationSpacing", 6);
+const vegetationPalette$ = bindValue<string>(mod.id, "VegetationPalette");
+const vegetationIcons$ = bindValue<string>(mod.id, "VegetationIcons");
+const vegetationWeights$ = bindValue<string>(mod.id, "VegetationWeights");
+const vegetationPaletteActive$ = bindValue<boolean>(mod.id, "VegetationPaletteActive");
 const paletteWindowLayout$ = bindValue<string>(mod.id, "PaletteWindowLayout");
-const currentSpecies$ = bindValue<string>(mod.id, "CurrentSpecies");
+const addableVegetationIndex$ = bindValue<number>(mod.id, "AddableVegetationIndex", 0);
 const pathForest$ = bindValue<boolean>(mod.id, "PathForest");
 const forestPreview$ = bindValue<number>(mod.id, "ForestPreview");
 const roadPreview$ = bindValue<number>(mod.id, "RoadPreview");
@@ -37,7 +44,7 @@ const density$ = bindValue<number>(mod.id, "Density");
 const noiseMode$ = bindValue<number>(mod.id, "NoiseMode");
 const noiseScale$ = bindValue<number>(mod.id, "NoiseScale");
 const noiseStrength$ = bindValue<number>(mod.id, "NoiseStrength");
-const speciesGrouping$ = bindValue<number>(mod.id, "SpeciesGrouping");
+const vegetationGrouping$ = bindValue<number>(mod.id, "VegetationGrouping");
 const shape$ = bindValue<number>(mod.id, "Shape");
 const shapeWidth$ = bindValue<number>(mod.id, "ShapeWidth");
 const shapeLength$ = bindValue<number>(mod.id, "ShapeLength");
@@ -191,11 +198,11 @@ const NumberControl = ({
         : row;
 };
 
-const SpeciesWeightInput = ({ name, label, tooltip, value, onChange }: {
-    name: string; label: string; tooltip: string; value: number; onChange: (value: number) => void;
+const VegetationWeightInput = ({ name, label, tooltip, value, onChange }: {
+    name: string; label: string; tooltip?: string; value: number; onChange: (value: number) => void;
 }) => {
     const [draft, setDraft] = useState<string | null>(null);
-    return <label className={styles.speciesWeight} title={tooltip}>
+    return <label className={styles.vegetationWeight} title={tooltip}>
         <span>{label}</span>
         <input type="number" min={0} max={100} step={1}
             aria-label={`${label}: ${name}`} value={draft ?? String(value)}
@@ -219,9 +226,9 @@ const SpeciesWeightInput = ({ name, label, tooltip, value, onChange }: {
     </label>;
 };
 
-const SpeciesIcon = ({ src }: { src: string }) => {
+const VegetationIcon = ({ src }: { src: string }) => {
     const [failedSrc, setFailedSrc] = useState<string | null>(null);
-    return <span className={styles.speciesIcon} aria-hidden="true">
+    return <span className={styles.vegetationIcon} aria-hidden="true">
         {src && failedSrc !== src ? <img src={src} alt="" onError={() => setFailedSrc(src)} /> : (
             <svg viewBox="0 0 24 24"><path d="M12 2 5 11h3l-4 6h7v5h2v-5h7l-4-6h3L12 2Z" /></svg>
         )}
@@ -232,29 +239,87 @@ export const AdvancedForestBrushPanel = () => {
     const { translate } = useLocalization();
     const visible = useValue(visible$);
     const panelVisible = useValue(panelVisible$);
-    const speciesPaletteJson = useValue(speciesPalette$);
-    const speciesIconsJson = useValue(speciesIcons$);
-    let speciesIcons: string[] = [];
+    const profileNamesJson = useValue(vegetationProfiles$);
+    const activeVegetationProfile = useValue(activeVegetationProfile$);
+    const hasProfileChanges = useValue(canUpdateVegetationProfile$);
+    const canUpdateVegetationProfile = Boolean(activeVegetationProfile) && hasProfileChanges;
+    const vegetationProfileStorageError = useValue(vegetationProfileStorageError$);
+    const missingProfileVegetation = useValue(missingProfileVegetation$);
+    const fillVegetationGaps = useValue(fillVegetationGaps$);
+    const vegetationSpacing = useValue(vegetationSpacing$);
+    const [profileRow, setProfileRow] = useState<"saved" | "new" | null>(null);
+    const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+    const profileToggleRef = useRef<HTMLButtonElement | null>(null);
+    const profileDropdownRef = useRef<HTMLDivElement | null>(null);
+    useEffect(() => {
+        if (!profileDropdownOpen) return;
+
+        const closeOutside = (event: MouseEvent) => {
+            if (event.target instanceof Node && !profileToggleRef.current?.contains(event.target) &&
+                !profileDropdownRef.current?.contains(event.target)) setProfileDropdownOpen(false);
+        };
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            setProfileDropdownOpen(false);
+            profileToggleRef.current?.focus();
+        };
+        document.addEventListener("mousedown", closeOutside, true);
+        document.addEventListener("keydown", closeOnEscape, true);
+        return () => {
+            document.removeEventListener("mousedown", closeOutside, true);
+            document.removeEventListener("keydown", closeOnEscape, true);
+        };
+    }, [profileDropdownOpen]);
+
+    const [profileDraft, setProfileDraft] = useState("");
+    const pendingProfile = useRef<string | null>(null);
+    useEffect(() => {
+        if (pendingProfile.current !== null && activeVegetationProfile === pendingProfile.current) {
+            pendingProfile.current = null;
+            setProfileRow(null);
+            setProfileDraft("");
+        }
+    }, [activeVegetationProfile]);
+    const profileName = profileDraft.trim();
+    let profileNames: string[] = [];
     try {
-        const parsed = JSON.parse(speciesIconsJson || "[]");
-        if (Array.isArray(parsed)) speciesIcons = parsed.map(item => typeof item === "string" ? item : "");
-    } catch { /* Keep placeholders while bindings initialize. */ }
-    const speciesWeightsJson = useValue(speciesWeights$);
-    let speciesWeights: number[] = [];
+        const parsed = JSON.parse(profileNamesJson || "[]");
+        if (Array.isArray(parsed)) profileNames = parsed.filter((item): item is string => typeof item === "string");
+    } catch { }
+    const profileNameTaken = profileNames.includes(profileName);
+    const toggleProfileRow = (row: "saved" | "new") => {
+        pendingProfile.current = null;
+        setProfileDraft("");
+        setProfileDropdownOpen(false);
+        setProfileRow(profileRow === row ? null : row);
+    };
+    const vegetationPaletteJson = useValue(vegetationPalette$);
+    const vegetationIconsJson = useValue(vegetationIcons$);
+    let vegetationIcons: string[] = [];
     try {
-        const parsed = JSON.parse(speciesWeightsJson || "[]");
-        if (Array.isArray(parsed)) speciesWeights = parsed;
-    } catch { /* Keep default weights while bindings initialize. */ }
-    const speciesPaletteActive = useValue(speciesPaletteActive$);
+        const parsed = JSON.parse(vegetationIconsJson || "[]");
+        if (Array.isArray(parsed)) vegetationIcons = parsed.map(item => typeof item === "string" ? item : "");
+    } catch { }
+    const vegetationWeightsJson = useValue(vegetationWeights$);
+    let vegetationWeights: number[] = [];
+    try {
+        const parsed = JSON.parse(vegetationWeightsJson || "[]");
+        if (Array.isArray(parsed)) vegetationWeights = parsed;
+    } catch { }
+    const vegetationPaletteActive = useValue(vegetationPaletteActive$);
     const paletteWindowLayout = useValue(paletteWindowLayout$);
-    const currentSpecies = useValue(currentSpecies$);
-    let speciesPalette: string[] = [];
+    const addableVegetationIndex = useValue(addableVegetationIndex$);
+    let vegetationPalette: string[] = [];
     try {
-        const parsed = JSON.parse(speciesPaletteJson || "[]");
-        if (Array.isArray(parsed)) speciesPalette = parsed.filter((item): item is string => typeof item === "string");
-    } catch { /* The backend will send a fresh palette on its next update. */ }
+        const parsed = JSON.parse(vegetationPaletteJson || "[]");
+        if (Array.isArray(parsed)) vegetationPalette = parsed.filter((item): item is string => typeof item === "string");
+    } catch { }
     const singleTreeAvailable = useValue(singleTreeAvailable$);
     const singleTree = useValue(singleTreeMode$);
+    useEffect(() => {
+        if (!panelVisible || !vegetationPaletteActive || singleTree) setProfileDropdownOpen(false);
+    }, [panelVisible, vegetationPaletteActive, singleTree]);
     const pathForest = useValue(pathForest$) && !singleTree;
     const forestPreview = useValue(forestPreview$);
     const roadPreview = useValue(roadPreview$);
@@ -294,7 +359,7 @@ export const AdvancedForestBrushPanel = () => {
     const noiseMode = useValue(noiseMode$);
     const noiseScale = useValue(noiseScale$);
     const noiseStrength = useValue(noiseStrength$);
-    const speciesGrouping = useValue(speciesGrouping$);
+    const vegetationGrouping = useValue(vegetationGrouping$);
     const selectedAges = useValue(selectedAges$);
     const anarchyEnabled = useValue(anarchyEnabled$) === true;
     const [loadedAnarchyIcon, setLoadedAnarchyIcon] = useState<string | null>(null);
@@ -371,24 +436,39 @@ export const AdvancedForestBrushPanel = () => {
         rotation: loc("Rotation", "Rotation"),
         density: loc("Density", "Density"),
         distribution: loc("Distribution", "Distribution"),
-        species: loc("SpeciesPalette", "Vegetation List"),
-        openSpecies: loc("OpenSpeciesPalette", "Use Vegetation List"),
-        closeSpecies: loc("CloseSpeciesPalette", "Use game selection"),
-        addSpecies: loc("AddSpecies", "Add current plant"),
-        clearSpecies: loc("ClearSpecies", "Clear list"),
-        removeSpecies: loc("RemoveSpecies", "Remove"),
-        speciesWeight: loc("SpeciesWeight", "Frequency"),
-        speciesWeightTip: loc("SpeciesWeightTooltip", "Relative selection weight (0–100). Higher values select this plant more often. 0 disables it. Values do not need to add up to 100. If all values are 0, nothing is placed."),
-        speciesHint: loc("SpeciesHint", "Ctrl + left-click a plant in the vegetation bar to add it, or select it and use Add current plant. The shortcut can be changed in Options. An empty list uses the game's selection."),
-        resizeSpecies: loc("ResizeSpeciesPalette", "Resize Vegetation List"),
+        vegetation: loc("VegetationPalette", "Vegetation List"),
+        openVegetation: loc("OpenVegetationPalette", "Vegetation List"),
+        closeVegetation: loc("CloseVegetationPalette", "Game selection"),
+        addVegetation: loc("AddVegetation", "Add current plant"),
+        clearVegetation: loc("ClearVegetation", "Clear list"),
+        removeVegetation: loc("RemoveVegetation", "Remove"),
+        vegetationWeight: loc("VegetationWeight", "Frequency"),
+        vegetationWeightTip: loc("VegetationWeightTooltip", "Relative selection weight (0–100). Higher values select this plant more often. 0 disables it. Values do not need to add up to 100. If all values are 0, nothing is placed."),
+        vegetationHint: loc("VegetationHint", "Use the configured click shortcut in the vegetation bar or select a plant and click Add current plant."),
+        profiles: loc("Profiles", "Profiles"),
+        newProfile: loc("NewProfile", "New profile"),
+        selectProfile: loc("SelectProfile", "Select profile"),
+        profileStorageError: loc("ProfileStorageError", "Could not read or save profiles. See the mod log."),
+        profileNameTaken: loc("ProfileNameTaken", "A profile with this name already exists."),
+        profileName: loc("ProfileName", "Profile name"),
+        saveProfile: loc("SaveProfile", "Save profile"),
+        updateProfile: loc("UpdateProfile", "Update profile"),
+        deleteProfile: loc("DeleteProfile", "Delete profile"),
+        missingProfilePlants: loc("MissingProfilePlants", "Unavailable plants were skipped."),
+        noProfilePlants: loc("NoProfilePlants", "None of the plants in this profile are available. The current list was kept."),
+        fillGaps: loc("FillVegetationGaps", "Fill gaps"),
+        fillGapsTip: loc("FillVegetationGapsTooltip", "New plants keep the minimum distance from existing vegetation and from each other."),
+        spacing: loc("VegetationSpacing", "Minimum spacing"),
+        spacingTip: loc("VegetationSpacingTooltip", "Horizontal distance between plant positions. The brush preview shows the selected area."),
+        resizeVegetation: loc("ResizeVegetationPalette", "Resize Vegetation List"),
         randomRotation: loc("RandomVegetationRotation", "Random rotation"),
         randomRotationTip: loc("RandomVegetationRotationTooltip", "Rotates newly placed vegetation within the selected angle range."),
         randomRotationMin: loc("RandomRotationMin", "Minimum angle"),
         randomRotationMax: loc("RandomRotationMax", "Maximum angle"),
         randomRotationChance: loc("RandomRotationChance", "Rotation chance"),
         randomRotationChanceTip: loc("RandomRotationChanceTooltip", "At 0%, random rotation is off. At 100%, every new plant gets a random angle."),
-        speciesGrouping: loc("SpeciesGrouping", "Vegetation grouping"),
-        speciesGroupingTip: loc("SpeciesGroupingTooltip", "Groups the selected vegetation into patches. Stronger grouping leaves fewer trees; adjust density if needed."),
+        vegetationGrouping: loc("VegetationGrouping", "Vegetation grouping"),
+        vegetationGroupingTip: loc("VegetationGroupingTooltip", "Groups the selected vegetation into patches. Stronger grouping leaves fewer trees; adjust density if needed."),
         groupingLevels: [loc("GroupingOff", "Off"), loc("GroupingWeak", "Weak"), loc("GroupingMedium", "Medium"), loc("GroupingStrong", "Strong")],
         noiseSize: loc("NoiseSize", "Noise size"),
         noiseSizeTip: loc("NoiseSizeTooltip", "Controls the size of the noise pattern."),
@@ -454,9 +534,18 @@ export const AdvancedForestBrushPanel = () => {
     const paletteResizeStart = useRef<{ y: number; height: number; top: number } | null>(null);
     const [palettePosition, setPalettePosition] = useState<{ left: number; top: number } | null>(null);
     const [paletteHeight, setPaletteHeight] = useState(320);
+    const [paletteAdjusting, setPaletteAdjusting] = useState(false);
+    const paletteTitle = (title: string) => paletteAdjusting ? undefined : title;
+
+    const beginPaletteAdjustment = () => {
+        setProfileDropdownOpen(false);
+        setPaletteAdjusting(true);
+    };
 
     const togglePalette = () => {
-        if (!speciesPaletteActive) {
+        setProfileDropdownOpen(false);
+        setPaletteAdjusting(false);
+        if (!vegetationPaletteActive) {
             const rect = panelRef.current?.getBoundingClientRect();
             const saved = (paletteWindowLayout || "").split(",").map(Number);
             if (saved.length === 3 && saved.every(Number.isFinite) && saved[0] >= 0 && saved[1] >= 0 && saved[2] >= 230) {
@@ -468,18 +557,20 @@ export const AdvancedForestBrushPanel = () => {
                     top: Math.max(8, Math.min(window.innerHeight - height - 8, saved[1]))
                 });
             } else if (palettePosition === null && rect) {
-                // The native UI width changes with interface scaling: use its real pixels.
                 setPalettePosition({
                     left: Math.max(8, Math.min(window.innerWidth - 360, rect.right + 18)),
                     top: Math.max(8, Math.min(window.innerHeight - paletteHeight - 8, rect.top - 20))
                 });
             }
         }
-        fire("ToggleSpeciesPalette");
+        fire("ToggleVegetationPalette");
     };
 
     useEffect(() => {
-        if (!speciesPaletteActive) return;
+        if (!vegetationPaletteActive) {
+            setPaletteAdjusting(false);
+            return;
+        }
         const onMove = (event: MouseEvent) => {
             if (paletteResizeStart.current) {
                 const start = paletteResizeStart.current;
@@ -497,10 +588,15 @@ export const AdvancedForestBrushPanel = () => {
                 top: Math.max(8, Math.min(window.innerHeight - height - 8, event.clientY - paletteDragOffset.current.y))
             });
         };
-        const onUp = () => {
+        const onUp = (event: MouseEvent) => {
             if (paletteDragOffset.current || paletteResizeStart.current) {
+                setPaletteAdjusting(false);
                 const rect = paletteRef.current?.getBoundingClientRect();
-                if (rect) fire("SavePaletteWindowLayout", [rect.left, rect.top, rect.height].map(Math.round).join(","));
+                if (rect) {
+                    fire("SavePaletteWindowLayout", [rect.left, rect.top, rect.height].map(Math.round).join(","));
+                    fire("SetPointerOverUI", event.clientX >= rect.left && event.clientX <= rect.right &&
+                        event.clientY >= rect.top && event.clientY <= rect.bottom);
+                }
             }
             paletteDragOffset.current = null;
             paletteResizeStart.current = null;
@@ -513,26 +609,25 @@ export const AdvancedForestBrushPanel = () => {
             paletteDragOffset.current = null;
             paletteResizeStart.current = null;
         };
-    }, [speciesPaletteActive]);
+    }, [vegetationPaletteActive]);
 
     useEffect(() => {
-        if (!panelVisible || !speciesPaletteActive) return;
+        if (!panelVisible || !vegetationPaletteActive) return;
         const onPlantClick = (event: MouseEvent) => {
-            if (event.button !== 0 || !(event.target instanceof Element) ||
+            if (!(event.target instanceof Element) ||
                 panelRef.current?.contains(event.target) ||
                 paletteRef.current?.contains(event.target) ||
                 previewMenuRef.current?.contains(event.target)) return;
 
             const catalogEntry = event.target.closest("[data-catalog-entry]");
             if (catalogEntry) {
-                // Frankys Asset Menu puts the id on the tile, or on the row
-                // whose first child is the selection control in table view.
+                // For catalog rows, only the first child selects the asset.
                 const control = catalogEntry.hasAttribute("aria-label") ? catalogEntry : catalogEntry.firstElementChild;
                 const id = Number(catalogEntry.getAttribute("data-catalog-entry"));
                 if (control?.contains(event.target) &&
                     !control.matches("[disabled],[aria-disabled='true'],[data-refused='true']") &&
                     Number.isSafeInteger(id) && id > 0) {
-                    fire("TryAddCatalogSpeciesShortcut", id);
+                    fire("QueueVegetationShortcut", id);
                 }
                 return;
             }
@@ -548,14 +643,14 @@ export const AdvancedForestBrushPanel = () => {
                     rect.bottom < window.innerHeight - 20 &&
                     (candidate.matches("button,[role='button']") ||
                      candidate.querySelector("img,svg") !== null)) {
-                    fire("TryAddSpeciesShortcut");
+                    fire("QueueVegetationShortcut", 0);
                     break;
                 }
             }
         };
         document.addEventListener("mousedown", onPlantClick, true);
         return () => document.removeEventListener("mousedown", onPlantClick, true);
-    }, [panelVisible, speciesPaletteActive]);
+    }, [panelVisible, vegetationPaletteActive]);
 
     useEffect(() => {
         if (!visible) return;
@@ -929,10 +1024,17 @@ export const AdvancedForestBrushPanel = () => {
                         <div className={styles.divider} />
                         <div className={styles.vegetationActions}>
                             {!singleTree && <button type="button"
-                                className={classNames(styles.paletteToggle, speciesPaletteActive && styles.selected)}
-                                aria-pressed={speciesPaletteActive}
+                                className={classNames(styles.paletteToggle, vegetationPaletteActive && styles.selected)}
+                                aria-pressed={vegetationPaletteActive}
+                                title={vegetationPaletteActive ? t.closeVegetation : t.openVegetation}
                                 onClick={togglePalette}
-                            >{speciesPaletteActive ? t.closeSpecies : t.openSpecies}</button>}
+                            >{vegetationPaletteActive ? t.closeVegetation : t.openVegetation}</button>}
+                            {!singleTree && <button type="button"
+                                className={classNames(styles.paletteToggle, fillVegetationGaps && styles.selected)}
+                                aria-pressed={fillVegetationGaps}
+                                title={t.fillGapsTip}
+                                onClick={() => fire("ToggleFillVegetationGaps")}
+                            >{t.fillGaps}</button>}
                             <button type="button"
                                 className={classNames(styles.paletteToggle, randomVegetationRotation && styles.selected)}
                                 aria-pressed={randomVegetationRotation}
@@ -940,6 +1042,11 @@ export const AdvancedForestBrushPanel = () => {
                                 onClick={() => fire("ToggleRandomVegetationRotation")}
                             >{t.randomRotation}</button>
                         </div>
+
+                        {!singleTree && fillVegetationGaps &&
+                            <NumberControl label={t.spacing} value={vegetationSpacing}
+                                min={1} max={50} step={1} unit="m" downTooltip={t.minus} upTooltip={t.plus}
+                                tooltipText={t.spacingTip} onChange={value => fire("SetVegetationSpacing", Math.round(value))} />}
 
                         {!singleTree && <>
                             {pathForest && <div className={styles.noiseSettings}>
@@ -972,30 +1079,30 @@ export const AdvancedForestBrushPanel = () => {
                                 </div>
                             </div>}
 
-                            {(pathForest || noiseMode !== 0 || speciesGrouping !== 0) && (
+                            {(pathForest || noiseMode !== 0 || vegetationGrouping !== 0) && (
                                 <div className={styles.noiseSettings}>
                                     <NumberControl label={t.noiseSize} value={noiseScale} min={10} max={200} step={5} unit="m" downTooltip={t.minus} upTooltip={t.plus} tooltipText={t.noiseSizeTip} onChange={value => fire("SetNoiseScale", value)} />
                                     {(pathForest || noiseMode !== 0) && <NumberControl label={t.irregularity} value={noiseStrength} min={0} max={100} step={5} unit="%" downTooltip={t.minus} upTooltip={t.plus} tooltipText={t.irregularityTip} onChange={value => fire("SetNoiseStrength", value)} />}
                                 </div>
                             )}
 
-                            <div className={classNames(styles.distributionRow, styles.speciesGroupingRow)}>
-                                <div className={classNames(styles.settingLabel, t.speciesGrouping.length > 15 && styles.longLabel)}>{t.speciesGrouping}</div>
+                            <div className={classNames(styles.distributionRow, styles.vegetationGroupingRow)}>
+                                <div className={classNames(styles.settingLabel, t.vegetationGrouping.length > 15 && styles.longLabel)}>{t.vegetationGrouping}</div>
                                 <div className={styles.groupingRow}>
                                     {t.groupingLevels.map((label, index) => {
                                         const button = (
                                             <button
                                                 type="button"
                                                 aria-label={label}
-                                                aria-pressed={speciesGrouping === index}
-                                                className={classNames(styles.groupingButton, label.length > 6 && styles.longLabel, speciesGrouping === index && styles.selected)}
-                                                onClick={() => fire("SetSpeciesGrouping", index)}
+                                                aria-pressed={vegetationGrouping === index}
+                                                className={classNames(styles.groupingButton, label.length > 6 && styles.longLabel, vegetationGrouping === index && styles.selected)}
+                                                onClick={() => fire("SetVegetationGrouping", index)}
                                             >{label}</button>
                                         );
                                         return (
                                             <span key={index} className={styles.groupingSlot}>
                                                 {Tooltip
-                                                    ? <Tooltip tooltip={<><div className={tooltipTheme?.title}>{label}</div><div className={tooltipTheme?.content}>{t.speciesGroupingTip}</div></>}>{button}</Tooltip>
+                                                    ? <Tooltip tooltip={<><div className={tooltipTheme?.title}>{label}</div><div className={tooltipTheme?.content}>{t.vegetationGroupingTip}</div></>}>{button}</Tooltip>
                                                     : button}
                                             </span>
                                         );
@@ -1035,53 +1142,116 @@ export const AdvancedForestBrushPanel = () => {
                     <NumberControl label={t.randomRotationChance} value={randomRotationChance} min={0} max={100} step={5} unit="%" downTooltip={t.minus} upTooltip={t.plus} tooltipText={t.randomRotationChanceTip} onChange={value => fire("SetRandomRotationChance", value)} />
                 </div>
             )}
-            {panelVisible && !singleTree && speciesPaletteActive && (
+            {panelVisible && !singleTree && vegetationPaletteActive && (
                 <div
                     ref={paletteRef}
-                    className={styles.paletteWindow}
+                    className={classNames(panelTheme, styles.paletteWindow)}
                     style={{ left: `${palettePosition?.left ?? 560}px`, top: `${palettePosition?.top ?? 400}px`, height: `${paletteHeight}px` }}
                     onMouseEnter={() => fire("SetPointerOverUI", true)}
-                    onMouseLeave={() => fire("SetPointerOverUI", false)}
+                    onMouseLeave={() => {
+                        if (!paletteDragOffset.current && !paletteResizeStart.current)
+                            fire("SetPointerOverUI", false);
+                    }}
                     onMouseDown={event => event.stopPropagation()}
                     onClick={event => event.stopPropagation()}
                     onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}
                 >
                     <div className={styles.paletteWindowHeader} onMouseDown={event => {
-                        if ((event.target as HTMLElement).closest("button")) return;
+                        if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
                         const rect = paletteRef.current?.getBoundingClientRect();
                         if (!rect) return;
                         event.preventDefault();
                         paletteDragOffset.current = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+                        beginPaletteAdjustment();
                     }}>
-                        {Tooltip
-                            ? <Tooltip tooltip={<><div className={tooltipTheme?.title}>{t.species}</div><div className={tooltipTheme?.content}>{t.speciesHint}</div></>}><strong>{t.species}</strong></Tooltip>
-                            : <strong title={t.speciesHint}>{t.species}</strong>}
-                        <button type="button" aria-label={t.closeSpecies} title={t.closeSpecies} onClick={togglePalette}>×</button>
+                        <strong>{t.vegetation}</strong>
+                        <button type="button" aria-label={t.closeVegetation} title={paletteTitle(t.closeVegetation)} onClick={togglePalette}>×</button>
                     </div>
                     <div className={styles.paletteControls}>
                         <div className={styles.paletteHeading}>
-                            <button type="button" disabled={!currentSpecies || speciesPalette.includes(currentSpecies)} onClick={() => fire("AddCurrentSpecies")}>{t.addSpecies}</button>
-                            <button type="button" disabled={!speciesPalette.length} onClick={() => fire("ClearSpecies")}>{t.clearSpecies}</button>
+                            <button type="button" title={paletteTitle(t.vegetationHint)} disabled={addableVegetationIndex <= 0}
+                                onClick={() => fire("AddCurrentVegetation", addableVegetationIndex)}>{t.addVegetation}</button>
+                            <button type="button" disabled={!vegetationPalette.length} onClick={() => fire("ClearVegetation")}>{t.clearVegetation}</button>
+                            <button type="button" aria-expanded={profileRow === "saved"}
+                                className={classNames(profileRow === "saved" && styles.profilesSelected)}
+                                onClick={() => toggleProfileRow("saved")}>{t.profiles}</button>
+                            <button type="button" aria-expanded={profileRow === "new"}
+                                className={classNames(profileRow === "new" && styles.profilesSelected)}
+                                onClick={() => toggleProfileRow("new")}>{t.newProfile}</button>
                         </div>
+                        {profileRow === "new" && <div className={styles.profileRow}>
+                            <div className={styles.paletteHeading}>
+                                <input type="text" className={styles.profileName} maxLength={48}
+                                    value={profileDraft} placeholder={t.profileName} aria-label={t.profileName}
+                                    onChange={event => setProfileDraft(event.currentTarget.value)}
+                                    onKeyDown={event => event.stopPropagation()} />
+                                <button type="button" disabled={!profileName || profileNameTaken || !vegetationPalette.length}
+                                    onClick={() => {
+                                        pendingProfile.current = profileName;
+                                        fire("CreateVegetationProfile", profileName);
+                                    }}>{t.saveProfile}</button>
+                            </div>
+                            {profileNameTaken && <div className={styles.hint} role="status">{t.profileNameTaken}</div>}
+                        </div>}
+                        {profileRow === "saved" && <div className={styles.profileRow}>
+                            <div className={classNames(styles.paletteHeading, styles.profileSelection)}>
+                                <div className={styles.profileCombo}>
+                                    <button ref={profileToggleRef} type="button" className={styles.profileComboToggle}
+                                        disabled={!profileNames.length} aria-label={t.selectProfile}
+                                        aria-expanded={profileDropdownOpen} title={paletteTitle(activeVegetationProfile || t.selectProfile)}
+                                        onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}>
+                                        <span className={styles.profileComboLabel}>{activeVegetationProfile || t.selectProfile}</span>
+                                        <Chevron up={profileDropdownOpen} />
+                                    </button>
+                                    {profileDropdownOpen && <div ref={profileDropdownRef} className={styles.profileDropdown}>
+                                        {profileNames.map(name => <button key={name} type="button"
+                                            className={classNames(name === activeVegetationProfile && styles.profilesSelected)}
+                                            aria-pressed={name === activeVegetationProfile} title={paletteTitle(name)}
+                                            onClick={() => {
+                                                fire("LoadVegetationProfile", name);
+                                                setProfileDropdownOpen(false);
+                                                profileToggleRef.current?.focus();
+                                            }}>{name}</button>)}
+                                    </div>}
+                                </div>
+                                <button type="button" disabled={!canUpdateVegetationProfile}
+                                    className={classNames(!canUpdateVegetationProfile && styles.profileUpdateDisabled)}
+                                    onClick={() => {
+                                        if (canUpdateVegetationProfile) fire("UpdateVegetationProfile", activeVegetationProfile);
+                                    }}>
+                                    {t.updateProfile}
+                                </button>
+                                <button type="button" disabled={!activeVegetationProfile} aria-label={t.deleteProfile}
+                                    title={paletteTitle(t.deleteProfile)} onClick={() => fire("DeleteVegetationProfile", activeVegetationProfile)}>
+                                    ×
+                                </button>
+                            </div>
+                            {missingProfileVegetation !== 0 && <div className={styles.hint} role="status">
+                                {missingProfileVegetation < 0 ? t.noProfilePlants : t.missingProfilePlants}
+                            </div>}
+                        </div>}
+                        {profileRow && vegetationProfileStorageError &&
+                            <div className={styles.hint} role="status">{t.profileStorageError}</div>}
                     </div>
                     <div className={styles.paletteList}>
-                        {speciesPalette.map((name, index) => <div className={styles.paletteItem} key={`${name}-${index}`}>
-                            <SpeciesIcon src={speciesIcons[index] ?? ""} />
-                            <span className={styles.speciesName} title={name}>{name}</span>
-                            <SpeciesWeightInput key={name} name={name} label={t.speciesWeight} tooltip={t.speciesWeightTip}
-                                value={speciesWeights[index] ?? 100} onChange={value => fire("SetSpeciesWeight", index, value)} />
-                            <button type="button" title={t.removeSpecies} aria-label={`${t.removeSpecies}: ${name}`} onClick={() => fire("RemoveSpecies", index)}>×</button>
+                        {vegetationPalette.map((name, index) => <div className={styles.paletteItem} key={`${name}-${index}`}>
+                            <VegetationIcon src={vegetationIcons[index] ?? ""} />
+                            <span className={styles.vegetationName} title={paletteTitle(name)}>{name}</span>
+                            <VegetationWeightInput key={name} name={name} label={t.vegetationWeight} tooltip={paletteTitle(t.vegetationWeightTip)}
+                                value={vegetationWeights[index] ?? 100} onChange={value => fire("SetVegetationWeight", index, value)} />
+                            <button type="button" title={paletteTitle(t.removeVegetation)} aria-label={`${t.removeVegetation}: ${name}`} onClick={() => fire("RemoveVegetation", index)}>×</button>
                         </div>)}
                     </div>
                     <div
                         className={styles.paletteResizeGrip}
-                        title={t.resizeSpecies}
-                        aria-label={t.resizeSpecies}
+                        aria-label={t.resizeVegetation}
                         onMouseDown={event => {
                             event.preventDefault();
                             event.stopPropagation();
                             const rect = paletteRef.current?.getBoundingClientRect();
-                            if (rect) paletteResizeStart.current = { y: event.clientY, height: rect.height, top: rect.top };
+                            if (!rect || event.button !== 0) return;
+                            paletteResizeStart.current = { y: event.clientY, height: rect.height, top: rect.top };
+                            beginPaletteAdjustment();
                         }}
                     />
                 </div>

@@ -10,11 +10,12 @@ using AgeMask = Game.Tools.AgeMask;
 
 namespace AdvancedForestBrush
 {
-    public partial class ForestSpeciesPlacementSystem : GameSystemBase
+    public partial class ForestVegetationPlacementSystem : GameSystemBase
     {
         private EntityQuery m_Definitions;
         private ToolSystem m_ToolSystem;
         private ObjectToolSystem m_ObjectToolSystem;
+        private Game.Objects.SearchSystem m_ObjectSearch;
         private readonly System.Random m_SingleTreeRandom = new System.Random();
         private int m_SingleTreeSeed;
         private float m_SingleTreeChanceRoll;
@@ -26,6 +27,7 @@ namespace AdvancedForestBrush
             base.OnCreate();
             m_ToolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
             m_ObjectToolSystem = World.GetOrCreateSystemManaged<ObjectToolSystem>();
+            m_ObjectSearch = World.GetOrCreateSystemManaged<Game.Objects.SearchSystem>();
             m_Definitions = SystemAPI.QueryBuilder()
                 .WithAll<CreationDefinition, ObjectDefinition, Updated>()
                 .WithNone<Deleted, Overridden>()
@@ -42,7 +44,6 @@ namespace AdvancedForestBrush
             m_SingleTreeChanceRoll = (float)m_SingleTreeRandom.NextDouble();
             if (randomized)
             {
-                // A jittered golden-angle step spreads several consecutive placements across the range.
                 float step = 0.381966f + ((float)m_SingleTreeRandom.NextDouble() - 0.5f) * 0.03f;
                 m_SingleTreeAngleRoll = math.frac(m_SingleTreeAngleRoll + step);
             }
@@ -84,10 +85,13 @@ namespace AdvancedForestBrush
 
         protected override void OnUpdate()
         {
-            ForestBrushProfiler.Begin(ForestBrushProfiler.Species);
+            ForestBrushProfiler.Begin(ForestBrushProfiler.Vegetation);
             UpdatePlacement();
-            ForestBrushProfiler.End(ForestBrushProfiler.Species);
+            ForestBrushProfiler.End(ForestBrushProfiler.Vegetation);
         }
+
+        private bool IsVegetation(Entity prefab) =>
+            EntityManager.HasComponent<TreeData>(prefab) || EntityManager.HasComponent<PlantData>(prefab);
 
         private void UpdatePlacement()
         {
@@ -100,20 +104,27 @@ namespace AdvancedForestBrush
                 return;
             }
 
-            bool usePalette = !singleTree && ForestSpeciesPalette.Active && ForestSpeciesPalette.Prefabs.Count > 0;
+            bool usePalette = !singleTree && ForestVegetationPalette.Active && ForestVegetationPalette.Prefabs.Count > 0;
             Setting settings = Mod.Settings;
+            bool fillGaps = !singleTree && settings?.FillVegetationGaps == true;
             var ages = (AgeMask)(settings?.TreeAgeMask ?? (int)AgeMask.Mature);
             bool randomRotation = settings?.RandomVegetationRotation == true && settings.RandomRotationChance > 0;
             quaternion singleRotation = singleTree ? GetSingleTreeRotation(settings, out _) : default;
             using NativeArray<Entity> entities = m_Definitions.ToEntityArray(Allocator.Temp);
+            if (entities.Length == 0) return;
+
+            using var spacing = fillGaps
+                ? CreateSpacingFilter(settings.VegetationSpacing, entities.Length)
+                : default;
+            // Defer structural changes until the vegetation component lookups are no longer in use.
+            using var commands = usePalette || fillGaps ? new EntityCommandBuffer(Allocator.Temp) : default;
             foreach (Entity entity in entities)
             {
                 if (!EntityManager.TryGetComponent(entity, out CreationDefinition creation) ||
                     !EntityManager.TryGetComponent(entity, out ObjectDefinition definition) ||
                     creation.m_Original != Entity.Null ||
                     (creation.m_Flags & CreationFlags.Delete) != 0 ||
-                    (!EntityManager.HasComponent<TreeData>(creation.m_Prefab) &&
-                     !EntityManager.HasComponent<PlantData>(creation.m_Prefab)))
+                    !IsVegetation(creation.m_Prefab))
                 {
                     continue;
                 }
@@ -130,24 +141,23 @@ namespace AdvancedForestBrush
                         math.asuint(definition.m_Position.z), (uint)creation.m_RandomSeed));
                 if (usePalette)
                 {
-                    Entity replacement = ForestSpeciesPalette.Select(hash);
+                    Entity replacement = ForestVegetationPalette.Select(hash);
                     if (replacement == Entity.Null)
                     {
-                        EntityManager.DestroyEntity(entity);
+                        commands.DestroyEntity(entity);
                         continue;
                     }
-                    if (!EntityManager.Exists(replacement) ||
-                        (!EntityManager.HasComponent<PlantData>(replacement) &&
-                         !EntityManager.HasComponent<TreeData>(replacement)))
+                    if (!IsVegetation(replacement))
                     {
+                        if (fillGaps) commands.DestroyEntity(entity);
                         continue;
                     }
 
-                    if (ForestBrushState.SpeciesGrouping != 0 &&
-                        !ForestPlacementFilterSystem.KeepSpecies(
+                    if (ForestBrushState.VegetationGrouping != 0 &&
+                        !ForestPlacementFilterSystem.KeepVegetation(
                             definition.m_Position, replacement, creation.m_RandomSeed))
                     {
-                        EntityManager.DestroyEntity(entity);
+                        commands.DestroyEntity(entity);
                         continue;
                     }
 
@@ -155,10 +165,15 @@ namespace AdvancedForestBrush
                     EntityManager.SetComponentData(entity, creation);
                 }
 
+                if (!spacing.Allows(definition.m_Position.xz))
+                {
+                    commands.DestroyEntity(entity);
+                    continue;
+                }
+
                 bool isTree = EntityManager.HasComponent<TreeData>(creation.m_Prefab);
                 if (isTree)
                 {
-                    // Resolve the age for the final species just before object generation.
                     var ageRandom = new Random(math.max(1u, hash ^ 0x9e3779b9u));
                     definition.m_Age = ToolUtils.GetRandomAge(ref ageRandom, ages);
                 }
@@ -182,6 +197,23 @@ namespace AdvancedForestBrush
                     EntityManager.SetComponentData(entity, definition);
                 }
             }
+            if (!commands.IsEmpty) commands.Playback(EntityManager);
+        }
+
+        private ForestVegetationSpacing CreateSpacingFilter(int distance, int capacity)
+        {
+            var visitor = new ForestVegetationSpacing.NearbyVegetation
+            {
+                Transforms = GetComponentLookup<Game.Objects.Transform>(true),
+                Prefabs = GetComponentLookup<PrefabRef>(true),
+                Plants = GetComponentLookup<PlantData>(true),
+                Trees = GetComponentLookup<TreeData>(true),
+                Temporary = GetComponentLookup<Temp>(true),
+                Deleted = GetComponentLookup<Deleted>(true),
+                Overridden = GetComponentLookup<Overridden>(true)
+            };
+            Dependency.Complete();
+            return new ForestVegetationSpacing(m_ObjectSearch, visitor, distance, capacity);
         }
     }
 }

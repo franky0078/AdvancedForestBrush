@@ -3,17 +3,16 @@ using System.Globalization;
 
 namespace AdvancedForestBrush
 {
-    // Developer-only timing of the mod's main-thread work.
  
     internal static class ForestBrushProfiler
     {
         internal const int Preview = 0;
         internal const int RoadCache = 1;
         internal const int Filter = 2;
-        internal const int Species = 3;
+        internal const int Vegetation = 3;
         private const int SectionCount = 4;
 
-        private static readonly string[] s_Names = { "preview", "road cache", "filter", "species" };
+        private static readonly string[] s_Names = { "preview", "road cache", "filter", "vegetation" };
         private static readonly long[] s_Start = new long[SectionCount];
         private static readonly long[] s_Ticks = new long[SectionCount];
         private static readonly long[] s_Worst = new long[SectionCount];
@@ -56,7 +55,6 @@ namespace AdvancedForestBrush
         [Conditional("AFB_PROFILING")]
         internal static void CountPatternBuild() { s_PatternBuilds++; }
 
-        // Called once per frame. Writes one summary line per second.
         [Conditional("AFB_PROFILING")]
         internal static void Frame()
         {

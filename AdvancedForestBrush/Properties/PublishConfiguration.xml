@@ -50,13 +50,15 @@
 
 		- Configurable noise size and irregularity
 		- Movable and rotatable completed polygons
-		- Species Grouping – Places selected tree species in natural-looking patches
+		- Vegetation grouping – places selected vegetation in natural-looking patches
 		- Optional vegetation list for mixing plants from different pages of the vegetation bar
-		- Plant Frequency species list option for controlling the frequency of each plant in the list
+		- Vegetation list profiles that save plants, relative weights, brush density, and gap settings.
+		- Plant frequency controls how often each plant in the vegetation list is placed
+		- Fill Gaps button with a configurable minimum distance between new plants and nearby vegetation
+		- Detailed forest preview, optional detailed preview in the mod options to visualize forest patterns before planting, including noise variations and clearings.
+		- Legacy option to disable new preview for better performance on low-end systems
 		- Support for the game and editor
 		- Language support for all 12 in-game languages
-		- Detailed forest preview, optional detailed preview in the mod options to visualize forest patterns before planting, including noise variations and clearings.
-		- Legacy option to disable new Preview for better Performance on low-end systems
 
 
 		**How to use**
@@ -117,7 +119,7 @@
 
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/advanced-forest-brush.1942302/" />
 
-	<ModVersion Value="1.2.0" />
+	<ModVersion Value="1.3.0" />
 	<GameVersion Value="1.6.*" />
 
 	
@@ -125,10 +127,10 @@
 	<Dependency Id="74417" DisplayName="Unified Icon Library" Version="1.0.13" />
 
 	<ChangeLog>
-		Latest changes
+		Latest changes:
 
-		- added support for all ingame languages
-		- performance update for forest along path and detailed preview
+		- added reusable vegetation profiles that save plants, relative weights, brush density, and gap settings.
+		- added fill gaps with a configurable minimum distance between new plants and nearby vegetation.
 	</ChangeLog>
 
 	<!--Optional external links for your own mod.-->

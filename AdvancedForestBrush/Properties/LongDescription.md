@@ -43,9 +43,9 @@ Advanced Forest Brush uses the Tree Controller age selection
 
 - Configurable noise size and irregularity
 - Movable and rotatable completed polygons
-- Species Grouping – Places selected tree species in natural-looking patches
+- Vegetation Grouping – Places selected vegetation in natural-looking patches
 - Optional vegetation list for mixing plants from different pages of the vegetation bar
-- Plant Frequency species list option for controlling the frequency of each plant in the list
+- Plant Frequency controls how often each plant in the vegetation list is placed
 - Support for the game and editor
 - English, German, Spanish, Italian, French localization
 

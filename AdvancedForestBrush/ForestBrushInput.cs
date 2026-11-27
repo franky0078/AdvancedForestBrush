@@ -6,24 +6,25 @@ namespace AdvancedForestBrush
     internal static class ForestBrushInput
     {
         private static ProxyAction s_RotateAction;
-        private static ProxyAction s_AddSpeciesAction;
-        private static float s_LastAddSpeciesPressTime = -10f;
+        private static ProxyAction s_AddVegetationAction;
+        private static float s_LastAddVegetationPressTime = -10f;
+        private static bool s_MissingRotateActionLogged;
         private static bool s_MissingAddActionLogged;
 
         internal static bool IsRotating =>
             s_RotateAction != null && s_RotateAction.IsPressed();
 
-        internal static bool IsAddingSpecies =>
-            s_AddSpeciesAction != null &&
-            (s_AddSpeciesAction.IsPressed() ||
-             s_AddSpeciesAction.WasPerformedThisFrame() ||
-             Time.realtimeSinceStartup - s_LastAddSpeciesPressTime < 0.35f);
+        internal static bool IsAddingVegetation =>
+            s_AddVegetationAction != null &&
+            (s_AddVegetationAction.IsPressed() ||
+             s_AddVegetationAction.WasPerformedThisFrame() ||
+             Time.realtimeSinceStartup - s_LastAddVegetationPressTime < 0.35f);
 
         internal static void Update()
         {
-            if (s_AddSpeciesAction != null && s_AddSpeciesAction.WasPerformedThisFrame())
+            if (s_AddVegetationAction != null && s_AddVegetationAction.WasPerformedThisFrame())
             {
-                s_LastAddSpeciesPressTime = Time.realtimeSinceStartup;
+                s_LastAddVegetationPressTime = Time.realtimeSinceStartup;
             }
         }
 
@@ -34,17 +35,16 @@ namespace AdvancedForestBrush
                 return;
             }
 
-            ProxyAction rotate = Mod.Settings.GetAction(Setting.kRotateAction);
-            if (rotate == null)
+            s_RotateAction = Mod.Settings.GetAction(Setting.kRotateAction);
+            if (s_RotateAction != null) s_RotateAction.shouldBeEnabled = true;
+            else if (!s_MissingRotateActionLogged)
             {
                 Mod.Log?.Error("Advanced Forest Brush rotation action is unavailable");
-                return;
+                s_MissingRotateActionLogged = true;
             }
 
-            s_RotateAction = rotate;
-            rotate.shouldBeEnabled = true;
-            s_AddSpeciesAction = Mod.Settings.GetAction(Setting.kAddSpeciesAction);
-            if (s_AddSpeciesAction != null) s_AddSpeciesAction.shouldBeEnabled = true;
+            s_AddVegetationAction = Mod.Settings.GetAction(Setting.kAddVegetationAction);
+            if (s_AddVegetationAction != null) s_AddVegetationAction.shouldBeEnabled = true;
             else if (!s_MissingAddActionLogged)
             {
                 Mod.Log?.Warn("Advanced Forest Brush add-to-list action is unavailable");
@@ -59,11 +59,11 @@ namespace AdvancedForestBrush
                 s_RotateAction.shouldBeEnabled = false;
             }
 
-            if (s_AddSpeciesAction != null) s_AddSpeciesAction.shouldBeEnabled = false;
+            if (s_AddVegetationAction != null) s_AddVegetationAction.shouldBeEnabled = false;
 
             s_RotateAction = null;
-            s_AddSpeciesAction = null;
-            s_LastAddSpeciesPressTime = -10f;
+            s_AddVegetationAction = null;
+            s_LastAddVegetationPressTime = -10f;
         }
     }
 }

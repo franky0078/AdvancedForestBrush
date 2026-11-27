@@ -23,7 +23,7 @@ namespace AdvancedForestBrush
         private ObjectToolSystem m_ObjectToolSystem;
         private ToolRaycastSystem m_ToolRaycastSystem;
         private PrefabSystem m_PrefabSystem;
-        private ForestSpeciesPlacementSystem m_SpeciesPlacement;
+        private ForestVegetationPlacementSystem m_VegetationPlacement;
         private bool m_TrackingSingleTreeRotation;
         private bool m_DraggingSingleTreeRotation;
         private float m_SingleTreeDragDelta;
@@ -40,7 +40,7 @@ namespace AdvancedForestBrush
             m_ObjectToolSystem = World.GetOrCreateSystemManaged<ObjectToolSystem>();
             m_ToolRaycastSystem = World.GetOrCreateSystemManaged<ToolRaycastSystem>();
             m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
-            m_SpeciesPlacement = World.GetOrCreateSystemManaged<ForestSpeciesPlacementSystem>();
+            m_VegetationPlacement = World.GetOrCreateSystemManaged<ForestVegetationPlacementSystem>();
 
             m_ApplyAction = new InputAction(
                 "AdvancedForestBrushApply",
@@ -67,7 +67,7 @@ namespace AdvancedForestBrush
             else
             {
                 m_TrackingSingleTreeRotation = false;
-                m_SpeciesPlacement.ResetSingleTreeManualRotation();
+                m_VegetationPlacement.ResetSingleTreeManualRotation();
             }
 
             if (!ForestBrushState.PanelVisible)
@@ -156,7 +156,7 @@ namespace AdvancedForestBrush
                 if (m_DraggingSingleTreeRotation || math.abs(m_SingleTreeDragDelta) >= SingleTreeDragThreshold)
                 {
                     m_DraggingSingleTreeRotation = true;
-                    m_SpeciesPlacement.RotateSingleTree(m_SingleTreeDragDelta * SingleTreeDegreesPerPixel);
+                    m_VegetationPlacement.RotateSingleTree(m_SingleTreeDragDelta * SingleTreeDegreesPerPixel);
                     m_SingleTreeDragDelta = 0f;
                 }
             }
@@ -166,7 +166,7 @@ namespace AdvancedForestBrush
                 if (mouse.rightButton.wasReleasedThisFrame && !m_DraggingSingleTreeRotation &&
                     !ForestBrushState.PointerOverUI)
                 {
-                    m_SpeciesPlacement.RotateSingleTree(SingleTreeClickDegrees);
+                    m_VegetationPlacement.RotateSingleTree(SingleTreeClickDegrees);
                 }
 
                 m_TrackingSingleTreeRotation = false;
@@ -292,7 +292,6 @@ namespace AdvancedForestBrush
                         ForestBrushState.PolygonPoints[pointCount - 1].z)) >=
                     MinimumPointDistance)
             {
-                // Reject an invalid next corner before it changes the stored outline.
                 if (pointCount >= 2 && !IsValidPolygon(position))
                 {
                     Mod.LogDiagnosticInfo($"Polygon point rejected: {GetPolygonInvalidReason(true, position)} ({pointCount} existing points).");

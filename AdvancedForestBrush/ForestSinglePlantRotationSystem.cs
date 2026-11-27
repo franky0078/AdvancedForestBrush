@@ -16,7 +16,7 @@ namespace AdvancedForestBrush
         private ToolSystem m_ToolSystem;
         private ObjectToolSystem m_ObjectToolSystem;
         private PrefabSystem m_PrefabSystem;
-        private ForestSpeciesPlacementSystem m_SpeciesPlacement;
+        private ForestVegetationPlacementSystem m_VegetationPlacement;
 
         protected override void OnCreate()
         {
@@ -24,7 +24,7 @@ namespace AdvancedForestBrush
             m_ToolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
             m_ObjectToolSystem = World.GetOrCreateSystemManaged<ObjectToolSystem>();
             m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
-            m_SpeciesPlacement = World.GetOrCreateSystemManaged<ForestSpeciesPlacementSystem>();
+            m_VegetationPlacement = World.GetOrCreateSystemManaged<ForestVegetationPlacementSystem>();
             m_PlacedObjects = SystemAPI.QueryBuilder()
                 .WithAll<Applied, Created, PrefabRef, Transform>()
                 .WithNone<Temp, Deleted, Overridden, Owner>()
@@ -57,7 +57,7 @@ namespace AdvancedForestBrush
                         continue;
                     }
 
-                    quaternion rotation = m_SpeciesPlacement.GetSingleTreeRotation(settings, out bool randomized);
+                    quaternion rotation = m_VegetationPlacement.GetSingleTreeRotation(settings, out bool randomized);
                     WriteRotation(entity, rotation);
                     if (Mod.DiagnosticLoggingEnabled)
                     {
@@ -66,7 +66,7 @@ namespace AdvancedForestBrush
                         Mod.LogDiagnosticInfo($"Single vegetation placement {entity}: applied yaw {angle:F1}°.");
                     }
 
-                    m_SpeciesPlacement.AdvanceSingleTreeRotation(
+                    m_VegetationPlacement.AdvanceSingleTreeRotation(
                         randomized, settings?.RandomVegetationRotation == true);
                 }
             }
@@ -77,7 +77,7 @@ namespace AdvancedForestBrush
             }
 
             // A stationary preview can survive a tool update without a fresh definition.
-            quaternion previewRotation = m_SpeciesPlacement.GetSingleTreeRotation(settings, out _);
+            quaternion previewRotation = m_VegetationPlacement.GetSingleTreeRotation(settings, out _);
             using NativeArray<Entity> previewObjects = m_PreviewObjects.ToEntityArray(Allocator.Temp);
             foreach (Entity entity in previewObjects)
             {

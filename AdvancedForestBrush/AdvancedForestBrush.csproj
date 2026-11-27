@@ -11,6 +11,10 @@
 		<Exec Command="node &quot;$(ProjectDir)UI/tools/sync-version.js&quot;" />
 	</Target>
 	<ItemGroup>
+		<Reference Include="Colossal.Collections">
+			<HintPath>$(ManagedPath)\Colossal.Collections.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
 		<Reference Include="Colossal.Core">
 			<HintPath>$(ManagedPath)\Colossal.Core.dll</HintPath>
 			<Private>False</Private>

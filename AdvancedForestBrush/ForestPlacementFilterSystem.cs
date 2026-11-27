@@ -20,7 +20,7 @@ namespace AdvancedForestBrush
         private float m_NextDiagnostic;
         private int m_DiagnosticFrames, m_DiagnosticCandidates, m_DiagnosticKept;
         private int m_DiagnosticShape, m_DiagnosticPath, m_DiagnosticDensity;
-        private int m_DiagnosticNoise, m_DiagnosticSpecies;
+        private int m_DiagnosticNoise, m_DiagnosticVegetation;
         private float m_DiagnosticDistance;
 
         protected override void OnCreate()
@@ -59,7 +59,7 @@ namespace AdvancedForestBrush
 
             if (!detailedPreview && !ForestBrushState.PathForest && !customShape &&
                 ForestBrushState.NoiseMode == ForestNoiseMode.Uniform &&
-                ForestBrushState.SpeciesGrouping == 0 &&
+                ForestBrushState.VegetationGrouping == 0 &&
                 ForestBrushState.DensityPercent >= 100)
             {
                 return;
@@ -84,7 +84,7 @@ namespace AdvancedForestBrush
             using NativeArray<Entity> entities = m_DefinitionQuery.ToEntityArray(Allocator.Temp);
             using EntityCommandBuffer commands = new EntityCommandBuffer(Allocator.Temp);
             int candidates = 0, kept = 0, shapeRejected = 0, pathRejected = 0;
-            int densityRejected = 0, noiseRejected = 0, speciesRejected = 0;
+            int densityRejected = 0, noiseRejected = 0, vegetationRejected = 0;
             float maximumDistance = 0f;
             foreach (Entity entity in entities)
             {
@@ -137,15 +137,15 @@ namespace AdvancedForestBrush
                     commands.DestroyEntity(entity);
                     continue;
                 }
-                bool rejectedBySpecies =
-                    ForestBrushState.SpeciesGrouping != 0 &&
-                    !(ForestSpeciesPalette.Active && ForestSpeciesPalette.Prefabs.Count > 0) &&
-                    !KeepSpecies(definition.m_Position, creation.m_Prefab,
+                bool rejectedByVegetation =
+                    ForestBrushState.VegetationGrouping != 0 &&
+                    !(ForestVegetationPalette.Active && ForestVegetationPalette.Prefabs.Count > 0) &&
+                    !KeepVegetation(definition.m_Position, creation.m_Prefab,
                         creation.m_RandomSeed);
 
-                if (rejectedBySpecies)
+                if (rejectedByVegetation)
                 {
-                    speciesRejected++;
+                    vegetationRejected++;
                     commands.DestroyEntity(entity);
                     continue;
                 }
@@ -153,11 +153,11 @@ namespace AdvancedForestBrush
             }
             commands.Playback(EntityManager);
             LogPlacementCounts(candidates, kept, shapeRejected, pathRejected,
-                densityRejected, noiseRejected, speciesRejected, maximumDistance);
+                densityRejected, noiseRejected, vegetationRejected, maximumDistance);
         }
 
         private void LogPlacementCounts(int candidates, int kept, int shape, int path,
-            int density, int noise, int species, float maximumDistance = 0f)
+            int density, int noise, int vegetation, float maximumDistance = 0f)
         {
             if (!Mod.DiagnosticLoggingEnabled) return;
             m_DiagnosticFrames++;
@@ -167,18 +167,18 @@ namespace AdvancedForestBrush
             m_DiagnosticPath += path;
             m_DiagnosticDensity += density;
             m_DiagnosticNoise += noise;
-            m_DiagnosticSpecies += species;
+            m_DiagnosticVegetation += vegetation;
             m_DiagnosticDistance = math.max(m_DiagnosticDistance, maximumDistance);
             if (UnityEngine.Time.unscaledTime < m_NextDiagnostic) return;
             m_NextDiagnostic = UnityEngine.Time.unscaledTime + 1f;
             Mod.LogDiagnosticInfo($"Forest brush candidates over {m_DiagnosticFrames} updates: " +
                 $"input={m_DiagnosticCandidates}, kept={m_DiagnosticKept}, " +
                 $"rejected shape={m_DiagnosticShape}, road={m_DiagnosticPath}, density={m_DiagnosticDensity}, " +
-                $"noise={m_DiagnosticNoise}, species={m_DiagnosticSpecies}; max cursor distance={m_DiagnosticDistance:F1}m; " +
+                $"noise={m_DiagnosticNoise}, vegetation={m_DiagnosticVegetation}; max cursor distance={m_DiagnosticDistance:F1}m; " +
                 $"cursor={ForestBrushState.CursorPosition.x:F1},{ForestBrushState.CursorPosition.z:F1}.");
             m_DiagnosticFrames = m_DiagnosticCandidates = m_DiagnosticKept = 0;
             m_DiagnosticShape = m_DiagnosticPath = m_DiagnosticDensity = 0;
-            m_DiagnosticNoise = m_DiagnosticSpecies = 0;
+            m_DiagnosticNoise = m_DiagnosticVegetation = 0;
             m_DiagnosticDistance = 0f;
         }
 
@@ -194,21 +194,21 @@ namespace AdvancedForestBrush
         }
 
         // Filtering rather than replacing the prefab preserves its selected mix.
-        internal static bool KeepSpecies(float3 position, Entity prefab, int randomSeed)
+        internal static bool KeepVegetation(float3 position, Entity prefab, int randomSeed)
         {
-            uint species = math.hash(new uint2((uint)prefab.Index,
+            uint prefabHash = math.hash(new uint2((uint)prefab.Index,
                 (uint)prefab.Version));
-            float2 offset = new float2((species & 0xffffu) * 0.0137f,
-                ((species >> 16) & 0xffffu) * 0.0179f);
+            float2 offset = new float2((prefabHash & 0xffffu) * 0.0137f,
+                ((prefabHash >> 16) & 0xffffu) * 0.0179f);
             float2 p = new float2(position.x, position.z) /
                 math.max(10f, ForestBrushState.NoiseScale);
             float field = noise.snoise(p + offset) * 0.5f + 0.5f;
-            float grouping = ForestBrushState.SpeciesGrouping == 1 ? 0.35f :
-                ForestBrushState.SpeciesGrouping == 2 ? 0.65f : 0.9f;
+            float grouping = ForestBrushState.VegetationGrouping == 1 ? 0.35f :
+                ForestBrushState.VegetationGrouping == 2 ? 0.65f : 0.9f;
             float chance = math.lerp(1f,
                 math.smoothstep(0.12f, 0.88f, field), grouping);
             uint hash = math.hash(new uint4(math.asuint(position.x),
-                math.asuint(position.z), (uint)randomSeed, species));
+                math.asuint(position.z), (uint)randomSeed, prefabHash));
             float random = (hash & 0x00ffffffu) / 16777215f;
             return random < chance;
         }
