@@ -16,6 +16,7 @@ namespace AdvancedForestBrush
         private static readonly List<string> Icons = new List<string>();
         private static readonly List<int> Weights = new List<int>();
         private static int TotalWeight;
+        internal static uint Revision { get; private set; }
 
         public static string WeightsJson => "[" + string.Join(",", Weights) + "]";
 
@@ -23,8 +24,10 @@ namespace AdvancedForestBrush
         {
             if (index < 0 || index >= Weights.Count) return;
             value = Math.Max(0, Math.Min(100, value));
+            if (Weights[index] == value) return;
             TotalWeight += value - Weights[index];
             Weights[index] = value;
+            Revision++;
         }
 
         public static Entity Select(uint hash)
@@ -77,6 +80,7 @@ namespace AdvancedForestBrush
             Icons.Add(icon ?? "");
             Weights.Add(100);
             TotalWeight += 100;
+            Revision++;
         }
 
         public static void Remove(int index)
@@ -86,11 +90,13 @@ namespace AdvancedForestBrush
             Weights.RemoveAt(index);
             Prefabs.RemoveAt(index);
             Names.RemoveAt(index);
+            Revision++;
             Icons.RemoveAt(index);
         }
 
         public static void Clear()
         {
+            if (Prefabs.Count > 0) Revision++;
             Prefabs.Clear();
             Names.Clear();
             Icons.Clear();

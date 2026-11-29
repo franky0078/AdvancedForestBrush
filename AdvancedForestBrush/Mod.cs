@@ -17,7 +17,7 @@ namespace AdvancedForestBrush
         internal static ILog Log { get; private set; }
         public static Setting Settings { get; private set; }
         private static Func<bool> s_SingleTreeAddonEnabled;
-        private static bool s_VegetationSpacingChanged;
+        private static bool s_SettingsSavePending;
 
         internal static bool SingleTreeAddonEnabled => s_SingleTreeAddonEnabled?.Invoke() == true;
 
@@ -75,11 +75,11 @@ namespace AdvancedForestBrush
             Settings.ApplyToState();
             updateSystem.UpdateBefore<ForestPathNetworkSystem, ForestBrushShapeSystem>(
                 SystemUpdatePhase.ToolUpdate);
-            // Suppress the ObjectTool brush before it processes a rotation drag.
             updateSystem.UpdateBefore<ForestBrushShapeSystem, ObjectToolSystem>(
                 SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAfter<ForestBrushPreviewSystem, ObjectToolSystem>(
                 SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<ForestAvenueToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<ForestBrushOverlaySystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<AdvancedForestBrushUISystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<ForestBrushTooltipSystem>(SystemUpdatePhase.UITooltip);
@@ -99,15 +99,17 @@ namespace AdvancedForestBrush
 
             int previous = settings.VegetationSpacing;
             settings.VegetationSpacing = value;
-            s_VegetationSpacingChanged |= previous != settings.VegetationSpacing;
+            s_SettingsSavePending |= previous != settings.VegetationSpacing;
         }
 
-        internal static void SavePendingVegetationSpacing()
+        internal static void MarkSettingsForSave() => s_SettingsSavePending = true;
+
+        internal static void SavePendingSettings()
         {
-            if (!s_VegetationSpacingChanged || Settings == null) return;
+            if (!s_SettingsSavePending || Settings == null) return;
 
             Settings.ApplyAndSave();
-            s_VegetationSpacingChanged = false;
+            s_SettingsSavePending = false;
         }
 
         public void OnDispose()
@@ -116,7 +118,7 @@ namespace AdvancedForestBrush
             ForestBrushInput.Deactivate();
             s_SingleTreeAddonEnabled = null;
 
-            SavePendingVegetationSpacing();
+            SavePendingSettings();
 
             if (Settings != null)
             {

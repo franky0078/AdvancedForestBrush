@@ -41,6 +41,18 @@
 		- Use a seed to keep a pattern consistent, or select Reroll to generate a different layout.
 
 
+		**Avenue Mode**
+
+		- planting evenly spaced rows of trees along existing straight and curved roads.
+		- left-side, right-side, and two-sided planting, with adjustable tree spacing and distance from the road edge and junctions.
+		- support for the Vegetation List, including per-species weights, and for multiple tree vegetation.
+		- live preview and one-step undo for the entire planting, including mixed-vegetation avenues.
+
+		Select a road segment or Strg+Click for multiple segments and plant on either side or both. Two-sided planting aligns trees in pairs across the road.
+		Use a weighted Vegetation List or select several species in the toolbar for an equal chance per planting spot.
+		Check the layout before confirming. The tool leaves space near junctions and skips occupied spots. Undo removes the entire planting in one step
+		
+
 		**Tree ages**
 
 		Advanced Forest Brush uses the Tree Controller age selection
@@ -119,7 +131,7 @@
 
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/advanced-forest-brush.1942302/" />
 
-	<ModVersion Value="1.3.0" />
+	<ModVersion Value="1.4.0" />
 	<GameVersion Value="1.6.*" />
 
 	
@@ -129,8 +141,7 @@
 	<ChangeLog>
 		Latest changes:
 
-		- added vegetation list profiles that save plants, relative weights, brush density, and gap settings.
-		- added fill gaps with a configurable minimum distance between new plants and nearby vegetation.
+		- added avenue Mode for planting evenly spaced rows of trees along existing straight and curved roads
 	</ChangeLog>
 
 	<!--Optional external links for your own mod.-->

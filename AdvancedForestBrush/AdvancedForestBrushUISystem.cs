@@ -14,6 +14,7 @@ namespace AdvancedForestBrush
     {
         private ToolSystem m_ToolSystem;
         private ObjectToolSystem m_ObjectToolSystem;
+        private ForestAvenueToolSystem m_AvenueTool;
         private PrefabSystem m_PrefabSystem;
         private ToolBaseSystem m_PreviousTool;
         private ObjectToolSystem.Mode m_PreviousMode;
@@ -36,6 +37,7 @@ namespace AdvancedForestBrush
             m_ToolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
             m_ObjectToolSystem = World.GetOrCreateSystemManaged<ObjectToolSystem>();
             m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
+            m_AvenueTool = World.GetOrCreateSystemManaged<ForestAvenueToolSystem>();
             m_VegetationProfiles = new ForestVegetationProfiles(EntityManager, m_PrefabSystem);
             m_PlantPrefabs = GetEntityQuery(new EntityQueryDesc
             {
@@ -112,6 +114,35 @@ namespace AdvancedForestBrush
             AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "PolygonPointCount", () => ForestBrushState.PolygonPoints.Count));
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "PolygonClosed", () => ForestBrushState.PolygonClosed));
 
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "AvenueMode", () => AvenueActive));
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "AvenueAvailable", CanUseAvenue));
+            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "AvenueSelectionNames",
+                () => m_AvenueTool.SelectionNamesJson));
+            AddUpdateBinding(new GetterValueBinding<string>(Mod.Id, "AvenueSelectionAssets",
+                () => m_AvenueTool.SelectionAssetsJson));
+            AddBinding(new TriggerBinding<int, bool>(Mod.Id, "SetAvenueAssetSelected", m_AvenueTool.SetAssetSelected));
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "AvenueRoadSelected", () => m_AvenueTool.RoadCount > 0));
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "AvenueCanUndo", () => m_AvenueTool.CanUndo));
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "AvenueBlocked", () => m_AvenueTool.IsBlocked));
+            AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "AvenuePointCount", () => m_AvenueTool.PointCount));
+            AddBinding(new TriggerBinding(Mod.Id, "ToggleAvenue", ToggleAvenue));
+            AddBinding(new TriggerBinding(Mod.Id, "ConfirmAvenue", () =>
+            {
+                if (AvenueActive) m_AvenueTool.RequestConfirm();
+            }));
+            AddBinding(new TriggerBinding(Mod.Id, "UndoAvenue", () =>
+            {
+                if (AvenueActive) m_AvenueTool.RequestUndo();
+            }));
+            AddAvenueOption("AvenueSide", settings => settings.AvenueSide, (settings, value) => settings.AvenueSide = value, 0);
+            AddAvenueDistance("AvenueSpacing", settings => settings.AvenueSpacing, (settings, value) => settings.AvenueSpacing = value, 12);
+            AddAvenueDistance("AvenueOffset", settings => settings.AvenueOffset, (settings, value) => settings.AvenueOffset = value, 2f);
+            AddAvenueDistance("AvenueJunctionDistance", settings => settings.AvenueJunctionDistance,
+                (settings, value) => settings.AvenueJunctionDistance = value, 3f, () =>
+                {
+                    Mod.MarkSettingsForSave();
+                    m_AvenueTool.DeferJunctionPreview();
+                });
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "PathForest", () => ForestBrushState.PathForest));
             AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, "PathCount", () =>
                 World.GetOrCreateSystemManaged<ForestPathNetworkSystem>().PathCount));
@@ -265,6 +296,60 @@ namespace AdvancedForestBrush
             Mod.Settings.ApplyAndSave();
         }
 
+        private bool AvenueActive => m_ToolSystem.activeTool == m_AvenueTool;
+
+        private bool CanUseAvenue() => IsVegetationContext();
+
+        private void ToggleAvenue()
+        {
+            if (!ForestBrushState.PanelVisible || !m_OwnsObjectToolState) return;
+            if (AvenueActive)
+            {
+                m_ObjectToolSystem.TrySetPrefab(m_AvenueTool.GetPrefab());
+                m_ObjectToolSystem.mode = ObjectToolSystem.Mode.Brush;
+                m_ToolSystem.activeTool = m_ObjectToolSystem;
+                return;
+            }
+
+            if (!CanUseAvenue() || !m_AvenueTool.StartPlantSelection(m_ToolSystem.activePrefab)) return;
+
+            if (ForestBrushState.SingleTreeMode) SetSingleTreeMode(false);
+            ForestBrushState.HasValidCursor = false;
+            m_ShortcutAddFrames = 0;
+            m_ToolSystem.activeTool = m_AvenueTool;
+        }
+
+        private void AddAvenueOption(string name, System.Func<Setting, int> getter,
+            System.Action<Setting, int> setter, int fallback)
+        {
+            AddUpdateBinding(new GetterValueBinding<int>(Mod.Id, name,
+                () => Mod.Settings == null ? fallback : getter(Mod.Settings)));
+            AddBinding(new TriggerBinding<int>(Mod.Id, "Set" + name, value =>
+            {
+                if (Mod.Settings == null || !AvenueActive || getter(Mod.Settings) == value) return;
+                setter(Mod.Settings, value);
+                Mod.Settings.ApplyAndSave();
+            }));
+        }
+
+        private void AddAvenueDistance(string name, System.Func<Setting, float> getter,
+            System.Action<Setting, float> setter, float fallback, System.Action onChanged = null)
+        {
+            AddUpdateBinding(new GetterValueBinding<float>(Mod.Id, name,
+                () => Mod.Settings == null ? fallback : getter(Mod.Settings)));
+            AddBinding(new TriggerBinding<float>(Mod.Id, "Set" + name, value =>
+            {
+                var settings = Mod.Settings;
+                if (settings == null || !AvenueActive || !math.isfinite(value)) return;
+
+                float previous = getter(settings);
+                setter(settings, value);
+                if (getter(settings) == previous) return;
+                if (onChanged == null) settings.ApplyAndSave();
+                else onChanged();
+            }));
+        }
+
         protected override void OnUpdate()
         {
             base.OnUpdate();
@@ -273,21 +358,24 @@ namespace AdvancedForestBrush
                 return;
             }
 
-            if (ForestBrushState.SingleTreeMode &&
-                m_ToolSystem.activeTool == m_ObjectToolSystem &&
-                m_ObjectToolSystem.mode == ObjectToolSystem.Mode.Create &&
-                !CanUseSingleTree())
+            if (!AvenueActive)
             {
-                SetSingleTreeMode(false);
-            }
+                if (ForestBrushState.SingleTreeMode &&
+                    m_ToolSystem.activeTool == m_ObjectToolSystem &&
+                    m_ObjectToolSystem.mode == ObjectToolSystem.Mode.Create &&
+                    !CanUseSingleTree())
+                {
+                    SetSingleTreeMode(false);
+                }
 
-            ObjectToolSystem.Mode expectedMode = ForestBrushState.SingleTreeMode
-                ? ObjectToolSystem.Mode.Create : ObjectToolSystem.Mode.Brush;
-            if (!IsVegetationContext() || m_ToolSystem.activeTool != m_ObjectToolSystem ||
-                m_ObjectToolSystem.mode != expectedMode)
-            {
-                ClosePanel(m_ToolSystem.activeTool == m_ObjectToolSystem);
-                return;
+                ObjectToolSystem.Mode expectedMode = ForestBrushState.SingleTreeMode
+                    ? ObjectToolSystem.Mode.Create : ObjectToolSystem.Mode.Brush;
+                if (!IsVegetationContext() || m_ToolSystem.activeTool != m_ObjectToolSystem ||
+                    m_ObjectToolSystem.mode != expectedMode)
+                {
+                    ClosePanel(m_ToolSystem.activeTool == m_ObjectToolSystem);
+                    return;
+                }
             }
 
             ForestBrushInput.Activate();
@@ -302,7 +390,7 @@ namespace AdvancedForestBrush
                 }
             }
 
-            if (ForestBrushState.SingleTreeMode)
+            if (AvenueActive || ForestBrushState.SingleTreeMode)
             {
                 return;
             }
@@ -408,7 +496,13 @@ namespace AdvancedForestBrush
 
         private void ClosePanel(bool restorePreviousTool)
         {
-            Mod.SavePendingVegetationSpacing();
+            Mod.SavePendingSettings();
+            if (AvenueActive)
+            {
+                m_ObjectToolSystem.TrySetPrefab(m_AvenueTool.GetPrefab());
+                m_ToolSystem.activeTool = m_ObjectToolSystem;
+            }
+
             ForestBrushState.PanelVisible = false;
             ForestBrushState.SingleTreeMode = false;
             ForestVegetationPalette.Active = false;
@@ -536,7 +630,7 @@ namespace AdvancedForestBrush
         }
 
         private bool IsVegetationContext() =>
-            (m_ToolSystem.activeTool == m_ObjectToolSystem ||
+            (AvenueActive || m_ToolSystem.activeTool == m_ObjectToolSystem ||
              m_ToolSystem.activeTool?.toolID == "Tree Controller Tool") &&
             TryGetCurrentVegetation(out _, out _);
 

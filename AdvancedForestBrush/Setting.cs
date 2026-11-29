@@ -142,6 +142,42 @@ namespace AdvancedForestBrush
         [SettingsUIHidden]
         public int PathSeed { get; set; }
 
+        private int m_AvenueSide = 0;
+        private float m_AvenueSpacing = 12f;
+        private float m_AvenueOffset = 2f;
+        private float m_AvenueJunctionDistance = 3f;
+
+        [SettingsUIHidden]
+        public int AvenueSide
+        {
+            get => m_AvenueSide;
+            set => m_AvenueSide = math.clamp(value, 0, 2);
+        }
+
+        [SettingsUIHidden]
+        public float AvenueSpacing
+        {
+            get => m_AvenueSpacing;
+            set => m_AvenueSpacing = AvenueDistance(value, 4f, 60f, 12f);
+        }
+
+        [SettingsUIHidden]
+        public float AvenueOffset
+        {
+            get => m_AvenueOffset;
+            set => m_AvenueOffset = AvenueDistance(value, 0f, 30f, 2f);
+        }
+
+        [SettingsUIHidden]
+        public float AvenueJunctionDistance
+        {
+            get => m_AvenueJunctionDistance;
+            set => m_AvenueJunctionDistance = AvenueDistance(value, 0f, 30f, 3f);
+        }
+
+        private static float AvenueDistance(float value, float min, float max, float fallback) =>
+            math.isfinite(value) ? math.floor(math.clamp(value, min, max) * 2f + 0.5f) * 0.5f : fallback;
+
         public Setting(IMod mod)
             : base(mod)
         {
@@ -349,6 +385,10 @@ namespace AdvancedForestBrush
         public override void SetDefaults()
         {
             TreeAgeMask = (int)AgeMask.Mature;
+            AvenueSide = 0;
+            AvenueSpacing = 12;
+            AvenueOffset = 2f;
+            AvenueJunctionDistance = 3f;
             PathGap = ForestBrushState.PathGap = 4;
             PathWidth = ForestBrushState.PathWidth = 100;
             PathTransition = ForestBrushState.PathTransition = 20;

@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import mod from "../../mod.json";
 import styles from "./AdvancedForestBrushPanel.module.scss";
 import { VanillaComponentResolver } from "./VanillaComponentResolver";
+import { catalogAssetControl, markAvenueSelection } from "./AvenueSelectionHighlights";
 
 const visible$ = bindValue<boolean>(mod.id, "IsVisible");
 const panelVisible$ = bindValue<boolean>(mod.id, "PanelVisible");
@@ -26,6 +27,18 @@ const vegetationWeights$ = bindValue<string>(mod.id, "VegetationWeights");
 const vegetationPaletteActive$ = bindValue<boolean>(mod.id, "VegetationPaletteActive");
 const paletteWindowLayout$ = bindValue<string>(mod.id, "PaletteWindowLayout");
 const addableVegetationIndex$ = bindValue<number>(mod.id, "AddableVegetationIndex", 0);
+const avenueMode$ = bindValue<boolean>(mod.id, "AvenueMode");
+const avenueAvailable$ = bindValue<boolean>(mod.id, "AvenueAvailable");
+const avenueSelectionNames$ = bindValue<string>(mod.id, "AvenueSelectionNames", "[]");
+const avenueSelectionAssets$ = bindValue<string>(mod.id, "AvenueSelectionAssets", "[]");
+const avenueRoadSelected$ = bindValue<boolean>(mod.id, "AvenueRoadSelected");
+const avenueCanUndo$ = bindValue<boolean>(mod.id, "AvenueCanUndo");
+const avenueBlocked$ = bindValue<boolean>(mod.id, "AvenueBlocked");
+const avenuePointCount$ = bindValue<number>(mod.id, "AvenuePointCount");
+const avenueSide$ = bindValue<number>(mod.id, "AvenueSide", 0);
+const avenueSpacing$ = bindValue<number>(mod.id, "AvenueSpacing", 12);
+const avenueOffset$ = bindValue<number>(mod.id, "AvenueOffset", 2);
+const avenueJunctionDistance$ = bindValue<number>(mod.id, "AvenueJunctionDistance", 3);
 const pathForest$ = bindValue<boolean>(mod.id, "PathForest");
 const forestPreview$ = bindValue<number>(mod.id, "ForestPreview");
 const roadPreview$ = bindValue<number>(mod.id, "RoadPreview");
@@ -144,7 +157,10 @@ const NumberControl = ({
     labelOnlyTooltip = false
 }: NumberControlProps) => {
     const [draft, setDraft] = useState<string | null>(null);
-    const clamp = (next: number) => Math.min(max, Math.max(min, next));
+    const clamp = (next: number) => {
+        const stepped = step === 0.5 ? Math.round(next * 2) / 2 : next;
+        return Math.min(max, Math.max(min, stepped));
+    };
     const commit = (text: string) => {
         const next = Number(text.trim());
         setDraft(null);
@@ -339,17 +355,34 @@ export const AdvancedForestBrushPanel = () => {
     } catch { }
     const singleTreeAvailable = useValue(singleTreeAvailable$);
     const singleTree = useValue(singleTreeMode$);
+    const avenue = useValue(avenueMode$);
+    const avenueAvailable = useValue(avenueAvailable$);
+    const avenueSelectionNames = useValue(avenueSelectionNames$);
+    const avenueSelectionAssets = useValue(avenueSelectionAssets$);
+    useEffect(() => {
+        if (!visible || !panelVisible || !avenue || vegetationPaletteActive) return;
+        return markAvenueSelection(avenueSelectionAssets, styles.avenueAssetSelected, styles.avenueAssetUnselected,
+            (id, selected) => fire("SetAvenueAssetSelected", id, selected));
+    }, [visible, panelVisible, avenue, vegetationPaletteActive, avenueSelectionAssets]);
+    const avenueRoadSelected = useValue(avenueRoadSelected$);
+    const avenueCanUndo = useValue(avenueCanUndo$);
+    const avenueBlocked = useValue(avenueBlocked$);
+    const avenuePointCount = useValue(avenuePointCount$);
+    const avenueSide = useValue(avenueSide$);
+    const avenueSpacing = useValue(avenueSpacing$);
+    const avenueOffset = useValue(avenueOffset$);
+    const avenueJunctionDistance = useValue(avenueJunctionDistance$);
+    const pathForest = useValue(pathForest$) && !singleTree && !avenue;
     useEffect(() => {
         if (!panelVisible || !vegetationPaletteActive || singleTree) setProfileDropdownOpen(false);
     }, [panelVisible, vegetationPaletteActive, singleTree]);
-    const pathForest = useValue(pathForest$) && !singleTree;
     const forestPreview = useValue(forestPreview$);
     const roadPreview = useValue(roadPreview$);
     const [previewOptionsOpen, setPreviewOptionsOpen] = useState(false);
     const previewOptionsRef = useRef<HTMLDivElement | null>(null);
     const previewMenuRef = useRef<HTMLDivElement | null>(null);
     const [previewMenuPosition, setPreviewMenuPosition] = useState({ left: 0, top: 0 });
-    useEffect(() => setPreviewOptionsOpen(false), [visible, panelVisible, pathForest, singleTree]);
+    useEffect(() => setPreviewOptionsOpen(false), [visible, panelVisible, pathForest, singleTree, avenue]);
     useEffect(() => {
         if (!previewOptionsOpen) return;
         const closeOutside = (event: MouseEvent) => {
@@ -400,6 +433,12 @@ export const AdvancedForestBrushPanel = () => {
     const polygonClosed = useValue(polygonClosed$);
     const loc = (key: string, fallback: string) =>
         translate(`AdvancedForestBrush.UI.${key}`, fallback) ?? fallback;
+    let avenueTrees: string[] = [];
+    try {
+        const parsed = JSON.parse(avenueSelectionNames);
+        if (Array.isArray(parsed)) avenueTrees = parsed.filter((item): item is string => typeof item === "string");
+    } catch { }
+    const avenueTreeNames = avenueTrees.map(name => translate(`Assets.NAME[${name}]`, name) ?? name);
     const toolModeTitle =
         translate("Toolbar.TOOL_MODE_TITLE", "Tool Mode") ?? "Tool Mode";
     const brushSizeTitle = translate("Toolbar.BRUSH_SIZE", "Brush Size") ?? "Brush Size";
@@ -417,6 +456,21 @@ export const AdvancedForestBrushPanel = () => {
         previewLegacyTip: loc("PreviewLegacyTip", "Brush outline without density patterns or road cutouts. Lowest preview cost."),
         previewNormalTip: loc("PreviewNormalTip", "Road-aware area without noise or clearings. Recalculated when moving."),
         previewDetailTip: loc("PreviewDetailTip", "Cached density patterns and clearings. Road mode also updates the road mask and may slightly reduce FPS."),
+        avenue: loc("Avenue", "Avenue"),
+        avenueBoth: loc("AvenueBoth", "Both sides"),
+        avenueLeft: loc("AvenueLeft", "Left"),
+        avenueRight: loc("AvenueRight", "Right"),
+        avenueSpacing: loc("AvenueSpacing", "Plant spacing"),
+        avenueOffset: loc("AvenueOffset", "Road edge"),
+        avenueOffsetTip: loc("AvenueOffsetTip", "Minimum distance from the road edge. Wide plants are placed slightly farther out to avoid overlap."),
+        avenueJunctionDistance: loc("AvenueJunctionDistance", "Junction gap"),
+        avenueJunctionDistanceTip: loc("AvenueJunctionDistanceTip", "Extra space before and after a junction, measured from the end of the junction area."),
+        avenueSelect: loc("AvenueSelect", "Click a ground-level road segment."),
+        avenueReady: loc("AvenueReady", "Ctrl-click to add or remove segments. Click or choose Plant to confirm. Esc cancels."),
+        avenueEmpty: loc("AvenueEmpty", "No free planting positions on the selected roads."),
+        avenueBlocked: loc("AvenueBlocked", "The game blocked this planting. Change the spacing or road offset, then try again."),
+        avenuePlant: loc("AvenuePlant", "Plant"),
+        avenueUndo: loc("AvenueUndo", "Undo avenue"),
         pathForest: loc("PathForest", "Forest along paths"),
         pathForestHint: loc("PathForestHint", "Paint around existing ground-level roads and paths with the selected shape. Enable the detailed forest preview in Options if desired. Right-click erases vegetation."),
         pathGap: loc("PathGap", "Free verge"),
@@ -643,8 +697,7 @@ export const AdvancedForestBrushPanel = () => {
 
             const catalogEntry = event.target.closest("[data-catalog-entry]");
             if (catalogEntry) {
-                // For catalog rows, only the first child selects the asset.
-                const control = catalogEntry.hasAttribute("aria-label") ? catalogEntry : catalogEntry.firstElementChild;
+                const control = catalogAssetControl(catalogEntry);
                 const id = Number(catalogEntry.getAttribute("data-catalog-entry"));
                 if (control?.contains(event.target) &&
                     !control.matches("[disabled],[aria-disabled='true'],[data-refused='true']") &&
@@ -966,14 +1019,57 @@ export const AdvancedForestBrushPanel = () => {
                     </div>
 
                     <div className={styles.content}>
-                        {!singleTree && <>
-                            <button type="button"
-                                className={classNames(styles.paletteToggle, pathForest && styles.selected)}
-                                aria-pressed={pathForest}
-                                onClick={() => fire("TogglePathForest")}>{t.pathForest}</button>
+                        {(!singleTree || avenueAvailable) && <>
+                            <div className={styles.vegetationActions}>
+                                {!singleTree && !avenue && <button type="button"
+                                    className={classNames(styles.paletteToggle, pathForest && styles.selected)}
+                                    aria-pressed={pathForest}
+                                    onClick={() => fire("TogglePathForest")}>{t.pathForest}</button>}
+                                {avenueAvailable && <button type="button"
+                                    className={classNames(styles.paletteToggle, avenue && styles.selected)}
+                                    aria-pressed={avenue}
+                                    onClick={() => fire("ToggleAvenue")}>{t.avenue}</button>}
+                            </div>
                             <div className={styles.divider} />
                         </>}
-                        <div className={styles.distributionRow}>
+                        {avenue && <>
+                            <div className={styles.groupingRow} role="group" aria-label={t.avenue}>
+                                {[t.avenueBoth, t.avenueLeft, t.avenueRight].map((label, side) =>
+                                    <span key={side} className={styles.groupingSlot}>
+                                        <button type="button" aria-pressed={avenueSide === side}
+                                            className={classNames(styles.groupingButton, label.length > 6 && styles.longLabel, avenueSide === side && styles.selected)}
+                                            onClick={() => fire("SetAvenueSide", side)}>{label}</button>
+                                    </span>
+                                )}
+                            </div>
+                            <div className={styles.avenueDistances}>
+                                <NumberControl label={t.avenueSpacing} value={avenueSpacing} min={4} max={60} step={0.5} unit="m"
+                                    downTooltip={t.minus} upTooltip={t.plus} onChange={value => fire("SetAvenueSpacing", value)} />
+                                <NumberControl label={t.avenueOffset} value={avenueOffset} min={0} max={30} step={0.5} unit="m"
+                                    downTooltip={t.minus} upTooltip={t.plus} tooltipText={t.avenueOffsetTip} labelOnlyTooltip
+                                    onChange={value => fire("SetAvenueOffset", value)} />
+                                <NumberControl label={t.avenueJunctionDistance} value={avenueJunctionDistance} min={0} max={30} step={0.5} unit="m"
+                                    downTooltip={t.minus} upTooltip={t.plus} tooltipText={t.avenueJunctionDistanceTip} labelOnlyTooltip
+                                    onChange={value => fire("SetAvenueJunctionDistance", value)} />
+                            </div>
+                            {!vegetationPaletteActive && avenueTreeNames.length > 1 &&
+                                <div className={styles.hint} title={avenueTreeNames.join(", ")}>
+                                    {`${t.closeVegetation} · ${avenueTreeNames.length}`}
+                                </div>}
+                            <div className={styles.hint} role="status">
+                                {avenueBlocked ? t.avenueBlocked : !avenueRoadSelected ? t.avenueSelect
+                                    : avenuePointCount === 0 ? t.avenueEmpty : `${avenuePointCount} · ${t.avenueReady}`}
+                            </div>
+                            <div className={styles.vegetationActions}>
+                                <button type="button" className={styles.paletteToggle}
+                                    disabled={!avenueRoadSelected || avenuePointCount === 0}
+                                    onClick={() => fire("ConfirmAvenue")}>{t.avenuePlant}</button>
+                                <button type="button" className={styles.paletteToggle}
+                                    disabled={!avenueCanUndo}
+                                    onClick={() => fire("UndoAvenue")}>{t.avenueUndo}</button>
+                            </div>
+                        </>}
+                        {!avenue && <div className={styles.distributionRow}>
                             <div className={styles.settingLabel}>{t.shape}</div>
                             <div className={styles.iconRow}>
                                 {singleTreeAvailable && tooltipButton("singleTree", singleTree, t.singleTree, t.singleTreeTip, () => fire("SelectSingleTree"))}
@@ -982,9 +1078,9 @@ export const AdvancedForestBrushPanel = () => {
                                 {tooltipButton("rectangle", !singleTree && shape === 2, t.rectangle, t.rectangleTip, () => fire("SetShape", 2))}
                                 {tooltipButton("polygon", !singleTree && shape === 3, t.polygon, t.polygonTip, () => fire("SetShape", 3))}
                             </div>
-                        </div>
+                        </div>}
 
-                        {!singleTree && <>
+                        {!singleTree && !avenue && <>
                             {shape === 0 && (
                                 <NumberControl
                                     label={t.brushSize}
@@ -1056,7 +1152,7 @@ export const AdvancedForestBrushPanel = () => {
                                 title={vegetationPaletteActive ? t.closeVegetation : t.openVegetation}
                                 onClick={togglePalette}
                             >{vegetationPaletteActive ? t.closeVegetation : t.openVegetation}</button>}
-                            {!singleTree && <button type="button"
+                            {!singleTree && !avenue && <button type="button"
                                 className={classNames(styles.paletteToggle, fillVegetationGaps && styles.selected)}
                                 aria-pressed={fillVegetationGaps}
                                 title={t.fillGapsTip}
@@ -1070,11 +1166,11 @@ export const AdvancedForestBrushPanel = () => {
                             >{t.randomRotation}</button>
                         </div>
 
-                        {!singleTree && fillVegetationGaps &&
+                        {!singleTree && !avenue && fillVegetationGaps &&
                             <VegetationSpacingControl label={t.spacing} tooltipText={t.spacingTip}
                                 downTooltip={t.minus} upTooltip={t.plus} />}
 
-                        {!singleTree && <>
+                        {!singleTree && !avenue && <>
                             {pathForest && <div className={styles.noiseSettings}>
                                 <div className={styles.hint}>{t.pathForestHint}</div>
                                 <div className={styles.hint} role="status">{pathCount > 0
@@ -1146,7 +1242,7 @@ export const AdvancedForestBrushPanel = () => {
                     onMouseEnter={() => fire("SetPointerOverUI", true)}
                     onMouseLeave={() => fire("SetPointerOverUI", false)}
                     className={classNames(panelTheme, styles.previewOptionsMenu)}>
-                    {!singleTree && <>
+                    {!singleTree && !avenue && <>
                         <strong>{`${t.preview} – ${pathForest ? t.roadPreview : t.forestPreview}`}</strong>
                         <div className={styles.previewChoices} role="group" aria-label={t.preview}>
                             {previewChoices.map(([value, label, tip]) => {
