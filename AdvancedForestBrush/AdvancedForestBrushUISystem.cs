@@ -50,6 +50,10 @@ namespace AdvancedForestBrush
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "PanelVisible", () => ForestBrushState.PanelVisible));
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "SingleTreeAvailable", CanUseSingleTree));
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "SingleTreeMode", () => ForestBrushState.SingleTreeMode));
+            // Replaces the vanilla "toolbar.decorationMode" binding that was removed in game 1.7.0f1.
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "DecorationModeAvailable", () => DecorationModeCompat.Available));
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "DecorationMode", () => DecorationModeCompat.Get(m_ObjectToolSystem)));
+            AddBinding(new TriggerBinding<bool>(Mod.Id, "SetDecorationMode", value => DecorationModeCompat.TrySet(m_ObjectToolSystem, value)));
             AddBinding(new TriggerBinding(Mod.Id, "SelectSingleTree", () =>
             {
                 if (ForestBrushState.PanelVisible && m_OwnsObjectToolState && CanUseSingleTree())

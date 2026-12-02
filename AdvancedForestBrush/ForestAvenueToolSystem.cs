@@ -309,7 +309,7 @@ namespace AdvancedForestBrush
                 return DrawPreview(inputDeps, showHover, hoveredCurve);
             }
 
-            uint signature = PreviewSignature(prefab, geometry, settings, m_ObjectTool.decorationMode);
+            uint signature = PreviewSignature(prefab, geometry, settings, DecorationModeCompat.Get(m_ObjectTool));
             bool refreshCandidates = !m_PreviewBuilt || signature != m_PreviewSignature;
             float junctionDistance = settings.AvenueJunctionDistance;
             bool gapChanged = junctionDistance != m_PreviewJunctionDistance;
@@ -880,7 +880,7 @@ namespace AdvancedForestBrush
                     m_ParentMesh = -1,
                     m_PrefabSubIndex = -1,
                     m_Probability = 100,
-                    m_IsDecoration = isTree && m_ObjectTool.decorationMode,
+                    m_IsDecoration = isTree && DecorationModeCompat.Get(m_ObjectTool),
                     m_Age = isTree ? ToolUtils.GetRandomAge(ref ageRandom, (AgeMask)settings.TreeAgeMask) : 0f
                 });
                 commands.AddComponent(definition, default(Updated));

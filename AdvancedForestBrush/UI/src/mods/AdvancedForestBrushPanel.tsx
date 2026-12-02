@@ -1,7 +1,6 @@
 import { bindValue, trigger, useValue } from "cs2/api";
 import { Portal } from "cs2/ui";
 import { useLocalization } from "cs2/l10n";
-import { toolbar } from "cs2/bindings";
 import classNames from "classnames";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,6 +13,10 @@ const visible$ = bindValue<boolean>(mod.id, "IsVisible");
 const panelVisible$ = bindValue<boolean>(mod.id, "PanelVisible");
 const singleTreeAvailable$ = bindValue<boolean>(mod.id, "SingleTreeAvailable", false);
 const singleTreeMode$ = bindValue<boolean>(mod.id, "SingleTreeMode", false);
+// Own binding: the vanilla "toolbar.decorationMode" binding was removed in game 1.7.0f1.
+// Reading a missing vanilla binding throws during render and takes down the whole game UI.
+const decorationModeAvailable$ = bindValue<boolean>(mod.id, "DecorationModeAvailable", false);
+const decorationMode$ = bindValue<boolean>(mod.id, "DecorationMode", false);
 const vegetationProfiles$ = bindValue<string>(mod.id, "VegetationProfiles", "[]");
 const activeVegetationProfile$ = bindValue<string>(mod.id, "ActiveVegetationProfile", "");
 const vegetationProfileStorageError$ = bindValue<boolean>(mod.id, "VegetationProfileStorageError", false);
@@ -423,7 +426,8 @@ export const AdvancedForestBrushPanel = () => {
     const randomRotationMin = useValue(randomRotationMin$);
     const randomRotationMax = useValue(randomRotationMax$);
     const randomRotationChance = useValue(randomRotationChance$);
-    const preserveAge = useValue(toolbar.decorationMode$);
+    const decorationModeAvailable = useValue(decorationModeAvailable$) === true;
+    const preserveAge = useValue(decorationMode$) === true;
     const shape = useValue(shape$);
     const shapeWidth = useValue(shapeWidth$);
     const shapeLength = useValue(shapeLength$);
@@ -1127,8 +1131,8 @@ export const AdvancedForestBrushPanel = () => {
                         <div className={styles.distributionRow}>
                             <div className={styles.settingLabel}>{t.treeAge}</div>
                             <div className={styles.iconRow}>
-                                {tooltipButton("preserveAge", preserveAge, t.preserveAge, t.preserveAgeTip, () => {
-                                    toolbar.setDecorationMode(!preserveAge);
+                                {decorationModeAvailable && tooltipButton("preserveAge", preserveAge, t.preserveAge, t.preserveAgeTip, () => {
+                                    trigger(mod.id, "SetDecorationMode", !preserveAge);
                                     trigger("Tree_Controller", "PreserveAgeToggled", !preserveAge);
                                 })}
                                 {tooltipButton(

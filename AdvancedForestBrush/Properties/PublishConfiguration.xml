@@ -131,8 +131,8 @@
 
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/advanced-forest-brush.1942302/" />
 
-	<ModVersion Value="1.4.0" />
-	<GameVersion Value="1.6.*" />
+	<ModVersion Value="1.4.1" />
+	<GameVersion Value="1.7.*" />
 
 	
 	<Dependency Id="75993" DisplayName="Tree Controller" />
@@ -141,7 +141,7 @@
 	<ChangeLog>
 		Latest changes:
 
-		- added avenue Mode for planting evenly spaced rows of trees along existing straight and curved roads
+		- fix for patch 1.7.0f1
 	</ChangeLog>
 
 	<!--Optional external links for your own mod.-->

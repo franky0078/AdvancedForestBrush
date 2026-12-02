@@ -32,7 +32,7 @@ namespace AdvancedForestBrush
                 (m_ObjectToolSystem.actualMode != ObjectToolSystem.Mode.Brush &&
                  !(ForestBrushState.SingleTreeMode && Mod.SingleTreeAddonEnabled &&
                    m_ObjectToolSystem.actualMode == ObjectToolSystem.Mode.Create)) ||
-                !m_ObjectToolSystem.decorationMode)
+                !DecorationModeCompat.Get(m_ObjectToolSystem))
             {
                 return;
             }
