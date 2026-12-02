@@ -4,13 +4,7 @@ using Game.Tools;
 
 namespace AdvancedForestBrush
 {
-    /// <summary>
-    /// Version-tolerant access to ObjectToolSystem.decorationMode ("Preserve age").
-    /// Game 1.7.0f1 removed the vanilla UI binding "toolbar.decorationMode", so the UI
-    /// now reads this value through our own binding. The member is looked up via
-    /// reflection so that a further rename/removal in a later patch only disables the
-    /// feature instead of breaking the mod (MissingMethodException) or the game UI.
-    /// </summary>
+
     internal static class DecorationModeCompat
     {
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -54,7 +48,6 @@ namespace AdvancedForestBrush
                 Mod.Log?.Warn("DecorationModeCompat: ObjectToolSystem.decorationMode is read-only – 'Preserve age' toggle is disabled.");
         }
 
-        /// <summary>True when the toggle can be both read and written.</summary>
         public static bool Available => s_Getter != null && s_Setter != null;
 
         public static bool Get(ObjectToolSystem tool)

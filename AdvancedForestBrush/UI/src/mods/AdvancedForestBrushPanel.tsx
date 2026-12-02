@@ -13,8 +13,6 @@ const visible$ = bindValue<boolean>(mod.id, "IsVisible");
 const panelVisible$ = bindValue<boolean>(mod.id, "PanelVisible");
 const singleTreeAvailable$ = bindValue<boolean>(mod.id, "SingleTreeAvailable", false);
 const singleTreeMode$ = bindValue<boolean>(mod.id, "SingleTreeMode", false);
-// Own binding: the vanilla "toolbar.decorationMode" binding was removed in game 1.7.0f1.
-// Reading a missing vanilla binding throws during render and takes down the whole game UI.
 const decorationModeAvailable$ = bindValue<boolean>(mod.id, "DecorationModeAvailable", false);
 const decorationMode$ = bindValue<boolean>(mod.id, "DecorationMode", false);
 const vegetationProfiles$ = bindValue<string>(mod.id, "VegetationProfiles", "[]");
