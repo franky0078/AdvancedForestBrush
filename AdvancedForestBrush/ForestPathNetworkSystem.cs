@@ -30,6 +30,9 @@ namespace AdvancedForestBrush
         }
 
         private EntityQuery m_Networks;
+        private EntityQuery m_DiagnosticNetworks;
+        private PrefabSystem m_PrefabSystem;
+        private float m_NextDiagnosticScan;
         private readonly List<Bezier4x3> m_Curves = new List<Bezier4x3>();
         private readonly List<float> m_HalfWidths = new List<float>();
         private Segment[] m_Segments = new Segment[256];
@@ -54,7 +57,18 @@ namespace AdvancedForestBrush
         protected override void OnCreate()
         {
             base.OnCreate();
+            m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             m_Networks = GetEntityQuery(
+                ComponentType.ReadOnly<Edge>(),
+                ComponentType.ReadOnly<Curve>(),
+                ComponentType.ReadOnly<PrefabRef>(),
+                ComponentType.Exclude<Deleted>(),
+                ComponentType.Exclude<Overridden>(),
+                ComponentType.Exclude<Temp>(),
+                // Invisible marker nets (e.g. "Invisible Pedestrian Path" inside buildings and
+                // activity locations, game 1.7.0f1+) are not real roads and must not clear forest.
+                ComponentType.Exclude<Game.Net.Marker>());
+            m_DiagnosticNetworks = GetEntityQuery(
                 ComponentType.ReadOnly<Edge>(),
                 ComponentType.ReadOnly<Curve>(),
                 ComponentType.ReadOnly<PrefabRef>(),
@@ -62,6 +76,10 @@ namespace AdvancedForestBrush
                 ComponentType.Exclude<Overridden>(),
                 ComponentType.Exclude<Temp>());
         }
+
+        // Marker nets carry PathwayData/RoadData but have no visible surface.
+        internal static bool IsMarkerGeometry(in NetGeometryData geometry) =>
+            (geometry.m_Flags & Game.Net.GeometryFlags.Marker) != 0;
 
         protected override void OnUpdate()
         {
@@ -90,6 +108,7 @@ namespace AdvancedForestBrush
                         ForestBrushState.Shape == ForestBrushShape.Square
                             ? ForestBrushState.ShapeWidth : ForestBrushState.ShapeLength)) * 0.5f;
             float2 xz = center.xz;
+            if (m_Valid && Mod.DiagnosticLoggingEnabled) LogRoadDiagnostics(center);
             bool moved = !m_Valid || math.distance(m_Center, xz) > CacheMovement ||
                 math.abs(radius - m_Radius) > 0.1f ||
                 m_Gap != ForestBrushState.PathGap || m_Width != ForestBrushState.PathWidth;
@@ -138,13 +157,114 @@ namespace AdvancedForestBrush
             ForestBrushProfiler.CountCacheRebuild();
             ForestBrushProfiler.End(ForestBrushProfiler.RoadCache);
             if (Mod.DiagnosticLoggingEnabled)
+            {
                 Mod.LogDiagnosticInfo($"Path forest: {PathCount} nearby roads/paths, {m_SegmentCount} curve segments, " +
                     $"{m_GridSize}x{m_GridSize} cells of {m_CellSize:F1}m.");
+            }
         }
 
-        // Walks the component arrays chunk by chunk. Distant edges are rejected by a
-        // bounding-box test before any per-entity lookup, so the cost follows the
-        // number of nearby roads and not the size of the city.
+        private void LogRoadDiagnostics(float3 center)
+        {
+            if (UnityEngine.Time.unscaledTime < m_NextDiagnosticScan) return;
+            m_NextDiagnosticScan = UnityEngine.Time.unscaledTime + 5f;
+            try
+            {
+                float2 point = center.xz;
+                float searchRadius = m_QueryExtent + m_Gap + m_Width;
+                var groups = new Dictionary<string, RoadDiagnosticGroup>();
+                int inBox = 0, markerRejected = 0, elevationRejected = 0, typeRejected = 0, geometryRejected = 0, widthRejected = 0, accepted = 0;
+                using NativeArray<Entity> entities = m_DiagnosticNetworks.ToEntityArray(Allocator.Temp);
+                foreach (Entity entity in entities)
+                {
+                    Bezier4x3 curve = EntityManager.GetComponentData<Curve>(entity).m_Bezier;
+                    if (!math.all(math.isfinite(curve.a)) || !math.all(math.isfinite(curve.d))) continue;
+                    float distance = MathUtils.Distance(curve.xz, point, out _);
+                    if (!math.isfinite(distance) || distance > searchRadius) continue;
+                    inBox++;
+
+                    Entity prefab = EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
+                    string name = m_PrefabSystem.TryGetPrefab<PrefabBase>(prefab, out PrefabBase prefabBase) && prefabBase != null
+                        ? prefabBase.name : prefab.ToString();
+                    bool road = EntityManager.HasComponent<RoadData>(prefab);
+                    bool pathway = EntityManager.HasComponent<PathwayData>(prefab);
+                    bool hasGeometry = EntityManager.TryGetComponent(prefab, out NetGeometryData geometry);
+                    float elevation = EntityManager.TryGetComponent(entity, out Game.Net.Elevation elevationData)
+                        ? math.cmax(math.abs(elevationData.m_Elevation)) : 0f;
+                    float compositionWidth = EntityManager.TryGetComponent(entity, out Composition composition) &&
+                        EntityManager.TryGetComponent(composition.m_Edge, out NetCompositionData data) ? data.m_Width : -1f;
+                    float width = hasGeometry ? math.max(geometry.m_DefaultWidth, compositionWidth) : -1f;
+
+                    string decision;
+                    if (EntityManager.HasComponent<Game.Net.Marker>(entity) || (hasGeometry && IsMarkerGeometry(geometry)))
+                    { decision = "marker"; markerRejected++; }
+                    else if (elevation > 2f) { decision = "elevation"; elevationRejected++; }
+                    else if (!road && !pathway) { decision = "type"; typeRejected++; }
+                    else if (!hasGeometry) { decision = "geometry"; geometryRejected++; }
+                    else if (!math.isfinite(width) || width <= 0f) { decision = "width"; widthRejected++; }
+                    else { decision = "ACCEPTED"; accepted++; }
+
+                    string key = decision + " | " + name;
+                    if (!groups.TryGetValue(key, out RoadDiagnosticGroup group))
+                    {
+                        group = new RoadDiagnosticGroup
+                        {
+                            MinDistance = float.MaxValue,
+                            MinWidth = float.MaxValue,
+                            MaxWidth = float.MinValue,
+                            Flags = (road ? "RoadData " : "") + (pathway ? "PathwayData " : "") +
+                                (hasGeometry ? $"defaultWidth={geometry.m_DefaultWidth:F1} geometryFlags={geometry.m_Flags}" : "noGeometry"),
+                            Components = DescribeComponents(entity)
+                        };
+                    }
+                    group.Count++;
+                    group.MinDistance = math.min(group.MinDistance, distance);
+                    group.MinWidth = math.min(group.MinWidth, width);
+                    group.MaxWidth = math.max(group.MaxWidth, width);
+                    group.MaxElevation = math.max(group.MaxElevation, elevation);
+                    if (EntityManager.HasComponent<Owner>(entity)) group.Owned++;
+                    groups[key] = group;
+                }
+
+                var text = new System.Text.StringBuilder();
+                text.Append($"Path forest road scan at {point.x:F1},{point.y:F1} (radius {searchRadius:F0}m): ")
+                    .Append($"edges={inBox}, accepted={accepted}, rejected marker={markerRejected}, elevation={elevationRejected}, type={typeRejected}, ")
+                    .Append($"geometry={geometryRejected}, width={widthRejected}; inward distance at cursor={InwardDistance(point):F1}m");
+                foreach (KeyValuePair<string, RoadDiagnosticGroup> entry in groups)
+                {
+                    RoadDiagnosticGroup group = entry.Value;
+                    text.Append("\n  ").Append(entry.Key)
+                        .Append($": count={group.Count}, owned={group.Owned}, nearest={group.MinDistance:F1}m, ")
+                        .Append($"width={group.MinWidth:F1}..{group.MaxWidth:F1}m, maxElevation={group.MaxElevation:F1}, ")
+                        .Append(group.Flags).Append("\n    components: ").Append(group.Components);
+                }
+                Mod.LogDiagnosticInfo(text.ToString());
+            }
+            catch (System.Exception e)
+            {
+                Mod.Log?.Warn($"Path forest road diagnostics failed: {e}");
+            }
+        }
+
+        private string DescribeComponents(Entity entity)
+        {
+            using NativeArray<ComponentType> types = EntityManager.GetComponentTypes(entity, Allocator.Temp);
+            var names = new List<string>(types.Length);
+            foreach (ComponentType type in types)
+            {
+                System.Type managed = type.GetManagedType();
+                names.Add(managed != null ? managed.FullName : type.ToString());
+            }
+            names.Sort(System.StringComparer.Ordinal);
+            return string.Join(", ", names);
+        }
+
+        private struct RoadDiagnosticGroup
+        {
+            public int Count, Owned;
+            public float MinDistance, MinWidth, MaxWidth, MaxElevation;
+            public string Flags, Components;
+        }
+
         private uint CollectNearbyCurves(float2 scanCenter, float extent)
         {
             m_Curves.Clear();
@@ -190,7 +310,8 @@ namespace AdvancedForestBrush
                     Entity prefab = prefabs[i].m_Prefab;
                     if ((!EntityManager.HasComponent<RoadData>(prefab) &&
                          !EntityManager.HasComponent<PathwayData>(prefab)) ||
-                        !EntityManager.TryGetComponent(prefab, out NetGeometryData geometry)) continue;
+                        !EntityManager.TryGetComponent(prefab, out NetGeometryData geometry) ||
+                        IsMarkerGeometry(geometry)) continue;
 
                     float width = geometry.m_DefaultWidth;
                     if (hasComposition &&
@@ -229,7 +350,6 @@ namespace AdvancedForestBrush
 
         private void AddSegment(float2 a, float2 b, float halfWidth)
         {
-            // Road surfaces completely outside the grid cannot reach any queried point.
             float2 min = math.min(a, b) - halfWidth, max = math.max(a, b) + halfWidth;
             float2 gridMax = m_GridMin + m_GridSize * m_CellSize;
             if (math.any(max < m_GridMin) || math.any(min > gridMax)) return;
@@ -264,7 +384,6 @@ namespace AdvancedForestBrush
             int total = m_CellStart[cellCount];
             if (m_CellItems.Length < total) m_CellItems = new int[math.max(total, m_CellItems.Length * 2)];
 
-            // Fill from the back of each cell; afterwards m_CellStart[i] is the cell's first item again.
             for (int i = cellCount; i > 0; i--) m_CellStart[i] = m_CellStart[i - 1];
             m_CellStart[0] = 0;
             for (int i = 0; i < m_SegmentCount; i++)
@@ -309,14 +428,13 @@ namespace AdvancedForestBrush
             }
         }
 
-        // True where InwardDistance can see every road that matters for the point.
+
         internal bool Covers(float2 point)
         {
             return m_Valid && math.abs(point.x - m_Center.x) <= m_QueryExtent &&
                 math.abs(point.y - m_Center.y) <= m_QueryExtent;
         }
 
-        // Only this part depends on the nearby road geometry.
         internal float InwardDistance(float2 point)
         {
             if (!m_Valid || m_SegmentCount == 0) return 0f;
@@ -331,9 +449,6 @@ namespace AdvancedForestBrush
             int cy = math.clamp((int)((py - m_GridMin.y) * m_InverseCellSize), 0, last);
             float distance = float.MaxValue;
 
-            // Ring 0 is the cell of the point, ring 1 its eight neighbours, and so on.
-            // Every road not seen after ring k is at least k cells away, so the search
-            // ends as soon as the nearest road found is closer than that.
             for (int ring = 0; ; ring++)
             {
                 int x0 = cx - ring, x1 = cx + ring, y0 = cy - ring, y1 = cy + ring;

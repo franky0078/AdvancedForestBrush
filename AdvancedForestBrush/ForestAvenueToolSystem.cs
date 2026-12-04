@@ -446,7 +446,9 @@ namespace AdvancedForestBrush
                 !EntityManager.TryGetComponent(entity, out Curve netCurve) ||
                 !EntityManager.TryGetComponent(entity, out PrefabRef prefab) ||
                 (roadOnly && !EntityManager.HasComponent<RoadData>(prefab.m_Prefab)) ||
-                !EntityManager.TryGetComponent(prefab.m_Prefab, out NetGeometryData geometry))
+                !EntityManager.TryGetComponent(prefab.m_Prefab, out NetGeometryData geometry) ||
+                EntityManager.HasComponent<Game.Net.Marker>(entity) ||
+                ForestPathNetworkSystem.IsMarkerGeometry(geometry))
                 return false;
 
             if (EntityManager.TryGetComponent(entity, out Game.Net.Elevation elevation) &&
@@ -671,7 +673,6 @@ namespace AdvancedForestBrush
             Entity plant = SelectPlant(seed);
             quaternion rotation = PlantRotation(seed, settings);
             float footprint = RoadFacingFootprint(plant, side, rotation);
-            // Interpret the setting as a minimum distance. Move only plants whose collision shape would clip the road.
             float offset = road.HalfWidth + math.max(settings.AvenueOffset, footprint);
             float3 position = center + new float3(side.x, 0f, side.y) * offset;
             position.y = TerrainUtils.SampleHeight(ref terrain, position);
