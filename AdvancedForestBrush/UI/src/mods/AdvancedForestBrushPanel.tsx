@@ -2,14 +2,25 @@ import { bindValue, trigger, useValue } from "cs2/api";
 import { Portal } from "cs2/ui";
 import { useLocalization } from "cs2/l10n";
 import classNames from "classnames";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import mod from "../../mod.json";
+import forestIcon from "../images/AdvancedForestBrushEditorIcon.svg";
 import styles from "./AdvancedForestBrushPanel.module.scss";
 import { VanillaComponentResolver } from "./VanillaComponentResolver";
 import { catalogAssetControl, markAvenueSelection } from "./AvenueSelectionHighlights";
 
 const visible$ = bindValue<boolean>(mod.id, "IsVisible");
+const editorLauncherAvailable$ = bindValue<boolean>(mod.id, "EditorLauncherAvailable", false);
+const editorLauncherSelector = [
+    '[data-uitag="UITagPrefab:AdvancedForestBrushButton"]',
+    '[data-ui-tag="UITagPrefab:AdvancedForestBrushButton"]',
+    '[src*="AdvancedForestBrushEditorIcon.svg"]',
+    '[style*="AdvancedForestBrushEditorIcon.svg"]',
+    '[href*="AdvancedForestBrushEditorIcon.svg"]',
+    'button[aria-label="Advanced Forest Brush"]',
+    '[role="button"][aria-label="Advanced Forest Brush"]'
+].join(",");
 const panelVisible$ = bindValue<boolean>(mod.id, "PanelVisible");
 const singleTreeAvailable$ = bindValue<boolean>(mod.id, "SingleTreeAvailable", false);
 const singleTreeMode$ = bindValue<boolean>(mod.id, "SingleTreeMode", false);
@@ -74,7 +85,8 @@ const TREE_AGE = {
     Sapling: 1,
     Young: 2,
     Mature: 4,
-    Elderly: 8
+    Elderly: 8,
+    Dead: 16
 } as const;
 const selectedAges$ = bindValue<number>(mod.id, "TreeAgeMask", TREE_AGE.Mature);
 const NATURAL_AGE_MASK =
@@ -83,7 +95,6 @@ const NATURAL_AGE_MASK =
 const fire = (name: string, ...args: any[]) => trigger(mod.id, name, ...args);
 
 type GlyphName =
-    | "forest"
     | "singleTree"
     | "circle"
     | "square"
@@ -99,11 +110,11 @@ type GlyphName =
     | "sapling"
     | "youngTree"
     | "matureTree"
-    | "elderlyTree";
+    | "elderlyTree"
+    | "deadTree";
 
 const Glyph = ({ name }: { name: GlyphName }) => {
     const paths: Record<GlyphName, JSX.Element> = {
-        forest: <><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="3 3" /><path d="M16 6 11 14h3l-4 6h5v6h2v-6h5l-4-6h3L16 6Z" /></>,
         singleTree: <path d="M16 4 8 14h4L6 22h8v6h4v-6h8l-6-8h4L16 4Z" />,
         circle: <circle cx="16" cy="16" r="10.5" fill="none" stroke="currentColor" strokeWidth="3" />,
         square: <rect x="6" y="6" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="3" />,
@@ -119,7 +130,8 @@ const Glyph = ({ name }: { name: GlyphName }) => {
         sapling: <path d="M16 27V15m0 2c-5 0-8-3-8-7 5 0 8 2 8 7Zm0 3c5 0 8-3 8-7-5 0-8 2-8 7Z" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />,
         youngTree: <path d="M16 27v-7M8 21l5-8h-3l6-9 6 9h-3l5 8H8Z" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />,
         matureTree: <path d="M14 27v-8M18 27v-8M7 18c-3-5 1-9 5-9 1-5 8-6 10-1 5 0 7 7 3 10H7Z" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />,
-        elderlyTree: <path d="M13 27l2-10m4 10-2-10M6 17c-3-6 2-10 7-9 2-6 10-5 11 1 5 2 4 8 1 9H7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
+        elderlyTree: <path d="M13 27l2-10m4 10-2-10M6 17c-3-6 2-10 7-9 2-6 10-5 11 1 5 2 4 8 1 9H7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />,
+        deadTree: <path d="M16 28V6m0 12L8 10m4 4V8m4 14 8-9m-4 5 5-1M12 28h8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
     };
 
     return <svg viewBox="0 0 32 32" aria-hidden="true">{paths[name]}</svg>;
@@ -277,10 +289,11 @@ const VegetationIcon = ({ src }: { src: string }) => {
     </span>;
 };
 
-export const AdvancedForestBrushPanel = () => {
+export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean }) => {
     const { translate } = useLocalization();
     const visible = useValue(visible$);
     const panelVisible = useValue(panelVisible$);
+    const nativeEditorLauncher = useValue(editorLauncherAvailable$) && editor;
     const profileNamesJson = useValue(vegetationProfiles$);
     const activeVegetationProfile = useValue(activeVegetationProfile$);
     const vegetationProfileStorageError = useValue(vegetationProfileStorageError$);
@@ -565,6 +578,9 @@ export const AdvancedForestBrushPanel = () => {
         matureTreeTip: loc("MatureTreeTooltip", "Places mature trees."),
         elderlyTree: loc("ElderlyTree", "Old"),
         elderlyTreeTip: loc("ElderlyTreeTooltip", "Places old trees."),
+        deadTree: loc("DeadTree", "Dead"),
+        deadTreeTip: loc("DeadTreeTooltip", "Places dead trees."),
+        moveEditorPanel: loc("MoveEditorPanel", "Drag to move the window"),
         minus: loc("Decrease", "Decrease value"),
         plus: loc("Increase", "Increase value"),
         polygonDrawing: loc("PolygonDrawing", "Drawing"),
@@ -582,7 +598,64 @@ export const AdvancedForestBrushPanel = () => {
 
     const [target, setTarget] = useState<HTMLElement | null>(null);
     const [dockPosition, setDockPosition] = useState({ left: 80, bottom: 70 });
+    const [editorPosition, setEditorPosition] = useState<{ left: number; bottom: number } | null>(null);
     const panelRef = useRef<HTMLDivElement | null>(null);
+    const editorDrag = useRef<{ x: number; y: number } | null>(null);
+    const panelPosition = editor ? editorPosition : dockPosition;
+
+    const clampEditorPosition = (left: number, bottom: number, rect: DOMRect) => ({
+        left: Math.max(0, Math.min(left, window.innerWidth - rect.width)),
+        bottom: Math.max(0, Math.min(bottom, window.innerHeight - rect.height))
+    });
+
+    useLayoutEffect(() => {
+        const panel = panelRef.current;
+        if (!editor || !panelVisible || !panel) return;
+
+        const keepInView = () => {
+            const rect = panel.getBoundingClientRect();
+            const bottom = window.innerHeight - rect.bottom;
+            const next = clampEditorPosition(rect.left, bottom, rect);
+            if (next.left !== rect.left || next.bottom !== bottom) setEditorPosition(next);
+        };
+        keepInView();
+        const observer = new MutationObserver(keepInView);
+        observer.observe(panel, { childList: true, subtree: true });
+        window.addEventListener("resize", keepInView);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", keepInView);
+        };
+    }, [editor, panelVisible]);
+
+    useEffect(() => {
+        if (!editor || !panelVisible) return;
+
+        const move = (event: MouseEvent) => {
+            const drag = editorDrag.current;
+            const rect = panelRef.current?.getBoundingClientRect();
+            if (!drag || !rect) return;
+            setEditorPosition(clampEditorPosition(
+                event.clientX - drag.x, window.innerHeight - event.clientY + drag.y, rect));
+        };
+        const end = (event?: MouseEvent) => {
+            if (event && event.button !== 0) return;
+            if (!editorDrag.current) return;
+            editorDrag.current = null;
+            const inside = event?.target instanceof Node && panelRef.current?.contains(event.target);
+            fire("SetPointerOverUI", Boolean(inside));
+        };
+        const blur = () => end();
+        window.addEventListener("mousemove", move);
+        window.addEventListener("mouseup", end, true);
+        window.addEventListener("blur", blur);
+        return () => {
+            window.removeEventListener("mousemove", move);
+            window.removeEventListener("mouseup", end, true);
+            window.removeEventListener("blur", blur);
+            end();
+        };
+    }, [editor, panelVisible]);
     // Keep the popup outside the main panel's backdrop-filter root.
     useEffect(() => {
         if (!panelVisible || !previewOptionsOpen) return;
@@ -606,7 +679,7 @@ export const AdvancedForestBrushPanel = () => {
             observer.disconnect();
             window.removeEventListener("resize", updatePosition);
         };
-    }, [panelVisible, previewOptionsOpen, dockPosition.left, dockPosition.bottom]);
+    }, [panelVisible, previewOptionsOpen, panelPosition?.left, panelPosition?.bottom]);
     const paletteRef = useRef<HTMLDivElement | null>(null);
     const paletteDragOffset = useRef<{ x: number; y: number } | null>(null);
     const paletteResizeStart = useRef<{ y: number; height: number; top: number } | null>(null);
@@ -690,6 +763,24 @@ export const AdvancedForestBrushPanel = () => {
     }, [vegetationPaletteActive]);
 
     useEffect(() => {
+        if (!nativeEditorLauncher) return;
+
+        const onLauncherClick = (event: MouseEvent) => {
+            if (event.button !== 0 || !(event.target instanceof Element)) return;
+
+            const button = event.target.closest("button,[role='button']");
+            if (!event.target.closest(editorLauncherSelector) &&
+                !button?.querySelector(editorLauncherSelector)) return;
+
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            fire("ToggleEditorLauncher");
+        };
+        document.addEventListener("click", onLauncherClick, true);
+        return () => document.removeEventListener("click", onLauncherClick, true);
+    }, [nativeEditorLauncher]);
+
+    useEffect(() => {
         if (!panelVisible || !vegetationPaletteActive) return;
         const onPlantClick = (event: MouseEvent) => {
             if (!(event.target instanceof Element) ||
@@ -706,6 +797,27 @@ export const AdvancedForestBrushPanel = () => {
                     Number.isSafeInteger(id) && id > 0) {
                     fire("QueueVegetationShortcut", id);
                 }
+                return;
+            }
+
+            if (editor) {
+                // Capture the mouse binding before the editor reports the selected prefab.
+                if (event.button === 0) {
+                    fire("AddEditorVegetationFromMouse", 0, "");
+                    return;
+                }
+                const picker = event.target.closest(
+                    '[class*="item-picker"],[class*="itemPicker"],[data-uitag*="PrefabToolPanel"],[data-ui-tag*="PrefabToolPanel"]'
+                );
+                if (!picker) return;
+                const labels = new Set<string>();
+                let entry: Element | null = event.target;
+                for (let depth = 0; entry && depth < 5; depth++, entry = entry.parentElement) {
+                    const text = (entry.getAttribute("aria-label") ?? entry.textContent ?? "")
+                        .trim().replace(/[⋯…]+$/, "").trim();
+                    if (text && text.length <= 160) labels.add(text);
+                }
+                if (labels.size) fire("AddEditorVegetationFromMouse", event.button, Array.from(labels).join("\n"));
                 return;
             }
 
@@ -727,10 +839,10 @@ export const AdvancedForestBrushPanel = () => {
         };
         document.addEventListener("mousedown", onPlantClick, true);
         return () => document.removeEventListener("mousedown", onPlantClick, true);
-    }, [panelVisible, vegetationPaletteActive]);
+    }, [editor, panelVisible, vegetationPaletteActive]);
 
     useEffect(() => {
-        if (!visible) return;
+        if (nativeEditorLauncher || !visible) return;
 
         const mount = document.createElement("span");
         mount.className = styles.launcherMount;
@@ -782,7 +894,7 @@ export const AdvancedForestBrushPanel = () => {
             fire("SetPointerOverUI", false);
             mount.remove();
         };
-    }, [toolModeTitle, visible]);
+    }, [nativeEditorLauncher, toolModeTitle, visible]);
 
     const rememberTreeControllerPosition = () => {
         let current = target?.parentElement || null;
@@ -872,7 +984,7 @@ export const AdvancedForestBrushPanel = () => {
         };
     }, [panelVisible, brushSizeTitle, brushStrengthTitle]);
 
-    if (!visible) return null;
+    if (!visible && !(editor && panelVisible)) return null;
 
     const resolver = VanillaComponentResolver.instance;
     const Tooltip = resolver.Tooltip;
@@ -904,7 +1016,7 @@ export const AdvancedForestBrushPanel = () => {
                 fire("TogglePanel");
             }}
         >
-            <Glyph name="forest" />
+            <img src={forestIcon} alt="" />
         </button>
     );
     const launcher = Tooltip
@@ -995,21 +1107,33 @@ export const AdvancedForestBrushPanel = () => {
         ["sapling", TREE_AGE.Sapling, t.sapling, t.saplingTip],
         ["youngTree", TREE_AGE.Young, t.youngTree, t.youngTreeTip],
         ["matureTree", TREE_AGE.Mature, t.matureTree, t.matureTreeTip],
-        ["elderlyTree", TREE_AGE.Elderly, t.elderlyTree, t.elderlyTreeTip]
+        ["elderlyTree", TREE_AGE.Elderly, t.elderlyTree, t.elderlyTreeTip],
+        ["deadTree", TREE_AGE.Dead, t.deadTree, t.deadTreeTip]
     ];
 
     return (
         <Portal>
-            {target ? createPortal(launcher, target) : null}
+            {target && !nativeEditorLauncher ? createPortal(launcher, target) : null}
             {panelVisible && (
                 <div
                     ref={panelRef}
-                    className={classNames(panelTheme, styles.panel)}
-                    style={{ left: `${dockPosition.left}px`, bottom: `${dockPosition.bottom}px` }}
+                    className={classNames(panelTheme, styles.panel, editor && styles.editorPanel)}
+                    style={panelPosition ? { left: panelPosition.left, bottom: panelPosition.bottom } : undefined}
                     onMouseEnter={() => fire("SetPointerOverUI", true)}
-                    onMouseLeave={() => fire("SetPointerOverUI", false)}
+                    onMouseLeave={() => { if (!editorDrag.current) fire("SetPointerOverUI", false); }}
                 >
                     <div className={styles.header}>
+                        {editor && <div className={styles.editorDragGrip} title={t.moveEditorPanel}
+                            onMouseDown={event => {
+                                const rect = panelRef.current?.getBoundingClientRect();
+                                if (event.button !== 0 || !rect) return;
+                                event.preventDefault();
+                                event.stopPropagation();
+                                editorDrag.current = {
+                                    x: event.clientX - rect.left, y: event.clientY - rect.bottom
+                                };
+                                fire("SetPointerOverUI", true);
+                            }}><span /></div>}
                         <div className={styles.previewOptionsAnchor} ref={previewOptionsRef}>
                             {Tooltip
                                 ? <Tooltip tooltip={<div className={tooltipTheme?.title}>{t.previewOptions}</div>}>{previewOptionsButton}</Tooltip>

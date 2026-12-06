@@ -6,7 +6,7 @@ import "./mods/OptionsBindingHint.scss";
 const register: ModRegistrar = (moduleRegistry) => {
     VanillaComponentResolver.setRegistry(moduleRegistry);
     moduleRegistry.append("Game", AdvancedForestBrushPanel);
-    moduleRegistry.append("Editor", AdvancedForestBrushPanel);
+    moduleRegistry.append("Editor", () => <AdvancedForestBrushPanel editor />);
 };
 
 export default register;

@@ -88,7 +88,7 @@ namespace AdvancedForestBrush
             get => m_TreeAgeMask;
             set
             {
-                const int supportedAges = (int)(AgeMask.Sapling | AgeMask.Young | AgeMask.Mature | AgeMask.Elderly);
+                const int supportedAges = (int)(AgeMask.Sapling | AgeMask.Young | AgeMask.Mature | AgeMask.Elderly | AgeMask.Dead);
                 int ages = value & supportedAges;
                 m_TreeAgeMask = ages == 0 ? (int)AgeMask.Mature : ages;
             }

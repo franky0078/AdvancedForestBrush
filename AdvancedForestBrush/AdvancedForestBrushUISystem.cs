@@ -45,7 +45,10 @@ namespace AdvancedForestBrush
             });
             ForestVegetationPalette.Clear();
             ForestVegetationPalette.Active = false;
+            RegisterEditorTool();
 
+            AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "EditorLauncherAvailable", () => m_EditorBrush != null));
+            AddBinding(new TriggerBinding(Mod.Id, "ToggleEditorLauncher", ToggleEditorLauncher));
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "IsVisible", IsVegetationContext));
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "PanelVisible", () => ForestBrushState.PanelVisible));
             AddUpdateBinding(new GetterValueBinding<bool>(Mod.Id, "SingleTreeAvailable", CanUseSingleTree));
@@ -232,6 +235,7 @@ namespace AdvancedForestBrush
             AddBinding(new TriggerBinding(Mod.Id, "TogglePanel", TogglePanel));
             AddBinding(new TriggerBinding<int>(Mod.Id, "AddCurrentVegetation", AddVegetationByIndex));
             AddBinding(new TriggerBinding<int>(Mod.Id, "QueueVegetationShortcut", QueueVegetationShortcut));
+            AddBinding(new TriggerBinding<int, string>(Mod.Id, "AddEditorVegetationFromMouse", AddEditorVegetationFromMouse));
             AddBinding(new TriggerBinding(Mod.Id, "ToggleVegetationPalette", () =>
             {
                 ForestVegetationPalette.Active = !ForestVegetationPalette.Active;
@@ -356,6 +360,7 @@ namespace AdvancedForestBrush
         protected override void OnUpdate()
         {
             base.OnUpdate();
+            UpdateEditorBrush();
             if (!ForestBrushState.PanelVisible || !m_OwnsObjectToolState)
             {
                 return;
@@ -376,6 +381,7 @@ namespace AdvancedForestBrush
                 if (!IsVegetationContext() || m_ToolSystem.activeTool != m_ObjectToolSystem ||
                     m_ObjectToolSystem.mode != expectedMode)
                 {
+                    if (TryCloseEditorBrush()) return;
                     ClosePanel(m_ToolSystem.activeTool == m_ObjectToolSystem);
                     return;
                 }
@@ -430,6 +436,8 @@ namespace AdvancedForestBrush
 
         private void TogglePanel()
         {
+            if (TryCloseEditorBrush()) return;
+
             ForestBrushState.PanelVisible = !ForestBrushState.PanelVisible;
             if (!ForestBrushState.PanelVisible)
             {
@@ -645,8 +653,15 @@ namespace AdvancedForestBrush
                 (EntityManager.HasComponent<PlantData>(entity) || EntityManager.HasComponent<TreeData>(entity));
         }
 
+        protected override void OnStopRunning()
+        {
+            TryCloseEditorBrush();
+            base.OnStopRunning();
+        }
+
         protected override void OnDestroy()
         {
+            UnregisterEditorTool();
             ClosePanel(true);
             ForestVegetationPalette.Clear();
             base.OnDestroy();

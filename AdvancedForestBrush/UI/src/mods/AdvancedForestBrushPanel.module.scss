@@ -1,8 +1,11 @@
 .panel { position:fixed !important; top:auto !important; width:380rem !important; min-width:380rem !important; max-width:380rem !important; height:auto !important; margin:0 !important; padding:0 !important; overflow:visible !important; z-index:80; color:#eaf1f5; }
+.editorPanel { left:12rem; right:auto !important; bottom:78rem; }
+.editorDragGrip { position:absolute; top:0; bottom:0; left:45rem; right:90rem; display:flex; align-items:center; justify-content:center; cursor:move; }
+.editorDragGrip span { width:32rem; height:6rem; border-top:1rem solid rgba(220,235,230,.65); border-bottom:1rem solid rgba(220,235,230,.65); pointer-events:none; }
 .launcherMount { display:inline-flex; flex:0 0 32rem; margin-left:4rem; margin-right:0; }
 .toolModeButton,.stepButton,.iconButton { display:flex; align-items:center; justify-content:center; padding:0; border:1rem solid rgba(190,213,232,.25); border-radius:4rem; background:rgba(5,13,18,.82); color:#f0f6fa; }
 .toolModeButton { width:28rem; height:28rem; }
-.toolModeButton svg { width:24rem; height:24rem; fill:currentColor; }
+.toolModeButton img { width:24rem; height:24rem; pointer-events:none; }
 .toolModeButton:hover,.stepButton:hover,.iconButton:hover { background:rgba(58,89,108,.9); }
 .launcherSelected { border-color:#70db91; background:linear-gradient(#4d9dd8,#2670bd); }
 .header { position:relative; width:100%; display:flex; align-items:center; justify-content:flex-end; min-height:32rem; color:#58ccff; user-select:none; }

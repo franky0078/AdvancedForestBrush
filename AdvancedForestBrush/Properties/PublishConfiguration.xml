@@ -6,113 +6,111 @@
 	<DisplayName Value="Advanced Forest Brush" />
 	<ShortDescription Value="Create natural forests with custom brush shapes, distribution patterns, density controls and tree ages." />
 
-	<LongDescription>
-		**Advanced Forest Brush** expands vegetation placement
+	<LongDescription>**Advanced Forest Brush** expands vegetation placement
 
 
-		**Required dependency**
+**Required dependency**
 
-		Tree Controller by yenyang is required. Advanced Forest Brush uses its toolbar and tree-age selection.
-
-
-		**Brush shapes**
-
-		- Circle with adjustable brush size
-		- Square with adjustable size and rotation
-		- Rectangle with separate width, length and rotation controls
-		- Multi-point polygon with an unlimited number of corner points
+Tree Controller by yenyang is required. Advanced Forest Brush uses its toolbar and tree-age selection.
 
 
-		**Distribution modes**
+**Brush shapes**
 
-		- Uniform
-		- Natural
-		- Clusters
-		- Clearings
-		- Forest edge
-
-
-		**Forest along paths**
-
-		- Build your roads and paths first, then paint a natural forest around them.
-		- Works with existing ground-level roads and paths and all supported brush shapes.
-		- Adjust the clear roadside verge, forest width and edge transition.
-		- Control clearing size and frequency.
-		- Use a seed to keep a pattern consistent, or select Reroll to generate a different layout.
+- Circle with adjustable brush size
+- Square with adjustable size and rotation
+- Rectangle with separate width, length and rotation controls
+- Multi-point polygon with an unlimited number of corner points
 
 
-		**Avenue Mode**
+**Distribution modes**
 
-		- planting evenly spaced rows of trees along existing straight and curved roads.
-		- left-side, right-side, and two-sided planting, with adjustable tree spacing and distance from the road edge and junctions.
-		- support for the Vegetation List, including per-species weights, and for multiple tree vegetation.
-		- live preview and one-step undo for the entire planting, including mixed-vegetation avenues.
+- Uniform
+- Natural
+- Clusters
+- Clearings
+- Forest edge
 
-		Select a road segment or Strg+Click for multiple segments and plant on either side or both. Two-sided planting aligns trees in pairs across the road.
-		Use a weighted Vegetation List or select several species in the toolbar for an equal chance per planting spot.
-		Check the layout before confirming. The tool leaves space near junctions and skips occupied spots. Undo removes the entire planting in one step
+
+**Forest along paths**
+
+- Build your roads and paths first, then paint a natural forest around them.
+- Works with existing ground-level roads and paths and all supported brush shapes.
+- Adjust the clear roadside verge, forest width and edge transition.
+- Control clearing size and frequency.
+- Use a seed to keep a pattern consistent, or select Reroll to generate a different layout.
+
+
+**Avenue Mode**
+
+- planting evenly spaced rows of trees along existing straight and curved roads.
+- left-side, right-side, and two-sided planting, with adjustable tree spacing and distance from the road edge and junctions.
+- support for the Vegetation List, including per-species weights, and for multiple tree vegetation.
+- live preview and one-step undo for the entire planting, including mixed-vegetation avenues.
+
+Select a road segment or Strg+Click for multiple segments and plant on either side or both. Two-sided planting aligns trees in pairs across the road.
+Use a weighted Vegetation List or select several species in the toolbar for an equal chance per planting spot.
+Check the layout before confirming. The tool leaves space near junctions and skips occupied spots. Undo removes the entire planting in one step
 		
 
-		**Tree ages**
+**Tree ages**
 
-		Advanced Forest Brush uses the Tree Controller age selection
-
-
-		**Features**
-
-		- Configurable noise size and irregularity
-		- Movable and rotatable completed polygons
-		- Vegetation grouping – places selected vegetation in natural-looking patches
-		- Optional vegetation list for mixing plants from different pages of the vegetation bar
-		- Vegetation list profiles that save plants, relative weights, brush density, and gap settings.
-		- Plant frequency controls how often each plant in the vegetation list is placed
-		- Fill Gaps button with a configurable minimum distance between new plants and nearby vegetation
-		- Detailed forest preview, optional detailed preview in the mod options to visualize forest patterns before planting, including noise variations and clearings.
-		- Legacy option to disable new preview for better performance on low-end systems
-		- Support for the game and editor
-		- Language support for all 12 in-game languages
+Advanced Forest Brush uses the Tree Controller age selection
 
 
-		**How to use**
+**Features**
 
-		Open the vegetation tool, select an asset and open Advanced Forest Brush.
-		Select a shape, configure the desired distribution and tree ages, then place vegetation with the left mouse button.
-		For polygons, left-click to add points and click the first point or double-click to close the polygon.
-		Hold ctrl + right mouse button and move horizontally to rotate the completed polygon.
-		Press Esc or use Reset polygon to start again.
-
-		To mix plants from different pages of the vegetation bar, click **Use Vegetation list** in the brush panel.
-		**Ctrl + left-click** a plant in the vegetation bar to add it; alternatively, select it and click **Add current plant**.
-		Scroll the bar and repeat for as many plants as you need.
-		The brush uses the plants in the list even when they are no longer visible in the bar.
-		Remove individual plants with **X**, or click **Clear list**. An empty list uses the game's current selection.
-		Click **Use game selection** or close the list window to return to normal selection.
-		Change the add-to-list combination under **Options → Advanced Forest Brush → Key bindings**.
+- Configurable noise size and irregularity
+- Movable and rotatable completed polygons
+- Vegetation grouping – places selected vegetation in natural-looking patches
+- Optional vegetation list for mixing plants from different pages of the vegetation bar
+- Vegetation list profiles that save plants, relative weights, brush density, and gap settings.
+- Plant frequency controls how often each plant in the vegetation list is placed
+- Fill Gaps button with a configurable minimum distance between new plants and nearby vegetation
+- Detailed forest preview, optional detailed preview in the mod options to visualize forest patterns before planting, including noise variations and clearings.
+- Legacy option to disable new preview for better performance on low-end systems
+- Support for the game and editor
+- Language support for all 12 in-game languages
 
 
-		**Compatibility**
+**How to use**
 
-		Advanced Forest Brush requires Tree Controller and integrates directly with its toolbar and tree-age selection. It is compatible with all vegetation and tree assets, including those from other mods.
+Open the vegetation tool, select an asset and open Advanced Forest Brush.
+Select a shape, configure the desired distribution and tree ages, then place vegetation with the left mouse button.
+For polygons, left-click to add points and click the first point or double-click to close the polygon.
+Hold ctrl + right mouse button and move horizontally to rotate the completed polygon.
+Press Esc or use Reset polygon to start again.
+
+To mix plants from different pages of the vegetation bar, click **Use Vegetation list** in the brush panel.
+**Ctrl + left-click** a plant in the vegetation bar to add it; alternatively, select it and click **Add current plant**.
+Scroll the bar and repeat for as many plants as you need.
+The brush uses the plants in the list even when they are no longer visible in the bar.
+Remove individual plants with **X**, or click **Clear list**. An empty list uses the game's current selection.
+Click **Use game selection** or close the list window to return to normal selection.
+Change the add-to-list combination under **Options → Advanced Forest Brush → Key bindings**.
 
 
-		**Credits and Inspiration**
+**Compatibility**
 
-		Advanced Forest Brush was inspired by the work of yenyang and his Tree Controller mod.
-
-
-		**Transparency note**
-
-		Some parts of the code and user interface were created with AI assistance. AI is also used for debugging and troubleshooting.
+Advanced Forest Brush requires Tree Controller and integrates directly with its toolbar and tree-age selection. It is compatible with all vegetation and tree assets, including those from other mods.
 
 
-		**Bug reports**
+**Credits and Inspiration**
 
-		When reporting a problem, please include:
+Advanced Forest Brush was inspired by the work of yenyang and his Tree Controller mod.
 
-		- A description of the problem
-		- The selected brush shape and distribution mode
-		- Steps to reproduce the issue
-	</LongDescription>
+
+**Transparency note**
+
+Some parts of the code and user interface were created with AI assistance. AI is also used for debugging and troubleshooting.
+
+
+**Bug reports**
+
+When reporting a problem, please include:
+
+- A description of the problem
+- The selected brush shape and distribution mode
+- Steps to reproduce the issue</LongDescription>
 
 	<!-- Thumbnail -->
 	<Thumbnail Value="Properties/Thumbnail.jpg" />
@@ -131,18 +129,17 @@
 
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/advanced-forest-brush.1942302/" />
 
-	<ModVersion Value="1.4.3" />
+	<ModVersion Value="1.5.0" />
 	<GameVersion Value="1.7.*" />
 
 	
 	<Dependency Id="75993" DisplayName="Tree Controller" />
 	<Dependency Id="74417" DisplayName="Unified Icon Library" Version="1.0.13" />
 
-	<ChangeLog>
-		Latest changes:
+	<ChangeLog>Latest changes:
 
-		- bugfix for preview forest along paths 
-	</ChangeLog>
+- added an advanced forest brush button to the editor toolbar. It opens the brush panel and selects the Foliage category in the Asset Browser.
+- added dead as a selectable tree age</ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AdvancedForestBrush" />
