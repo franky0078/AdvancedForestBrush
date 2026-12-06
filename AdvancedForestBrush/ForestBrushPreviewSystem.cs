@@ -523,6 +523,7 @@ namespace AdvancedForestBrush
             int count = textureSize * textureSize;
             float width = m_PatternWidth, length = m_PatternLength;
             float density = DetailedPreview ? math.min(1f, ForestBrushState.DensityPercent / 100f) : 1f;
+            bool emphasizeEdge = !ForestBrushState.PathForest && ForestBrushState.NoiseMode == ForestNoiseMode.Edge;
             m_PathPreviewTimer.Restart();
             for (int i = m_PatternIndex; i < count; i++)
             {
@@ -552,8 +553,11 @@ namespace AdvancedForestBrush
                     else if (!ForestBrushState.PathForest)
                         chance = ForestPlacementFilterSystem.NoiseProbability(local);
                 }
+                // Forest Edge has a nonzero planting chance throughout the brush.
+                // Keep its low-density background transparent in the preview.
+                float opacity = emphasizeEdge ? math.smoothstep(0.55f, 0.62f, chance) : chance;
                 m_PatternPixels[i] = new Color32(255, 255, 255,
-                    (byte)math.round(chance * density * 255f));
+                    (byte)math.round(opacity * density * 255f));
                 // The road pass only rewrites the alpha channel.
                 m_PathPixels[i] = new Color32(255, 255, 255, 0);
             }
