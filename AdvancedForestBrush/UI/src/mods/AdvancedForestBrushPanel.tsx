@@ -905,11 +905,16 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
         };
     }, [nativeEditorLauncher, toolModeTitle, visible]);
 
-    const rememberTreeControllerPosition = () => {
+    const panelTheme = VanillaComponentResolver.instance.toolOptionsPanelTheme?.toolOptionsPanel;
+    const findPreviousToolPanel = () => {
         let current = target?.parentElement || null;
         let candidate: HTMLElement | null = null;
+        const nativeClasses = typeof panelTheme === "string" ? panelTheme.split(/\s+/).filter(Boolean) : [];
 
         while (current && current !== document.body) {
+            if (current.contains(panelRef.current)) return candidate;
+            if (nativeClasses.some(name => current!.classList.contains(name))) return current;
+
             const rect = current.getBoundingClientRect();
             const text = current.textContent || "";
             if (rect.width >= 260 && rect.width <= 700 &&
@@ -921,7 +926,11 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
             }
             current = current.parentElement;
         }
+        return candidate;
+    };
 
+    const rememberTreeControllerPosition = () => {
+        const candidate = findPreviousToolPanel();
         if (!candidate) return;
         const rect = candidate.getBoundingClientRect();
         setDockPosition({
@@ -929,6 +938,30 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
             bottom: Math.max(0, window.innerHeight - rect.bottom)
         });
     };
+
+    useLayoutEffect(() => {
+        if (editor || !visible || !panelVisible || !target) return;
+
+        const hiddenAttribute = "data-afb-previous-tool-panel";
+        let hiddenPanel: HTMLElement | null = null;
+        const hidePreviousPanel = () => {
+            if (hiddenPanel?.contains(target) && hiddenPanel.isConnected) return;
+
+            hiddenPanel?.removeAttribute(hiddenAttribute);
+            hiddenPanel = target.isConnected ? findPreviousToolPanel() : null;
+            hiddenPanel?.setAttribute(hiddenAttribute, "");
+        };
+
+        // The game can rebuild the tool options when AFB restores the last mode.
+        // Follow the launcher as it is attached to the replacement panel.
+        hidePreviousPanel();
+        const observer = new MutationObserver(hidePreviousPanel);
+        observer.observe(document.body, { childList: true, subtree: true });
+        return () => {
+            observer.disconnect();
+            hiddenPanel?.removeAttribute(hiddenAttribute);
+        };
+    }, [editor, panelVisible, visible, target, toolModeTitle, panelTheme]);
 
     useEffect(() => {
         if (!panelVisible) return;
@@ -1003,7 +1036,6 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
     const resolver = VanillaComponentResolver.instance;
     const Tooltip = resolver.Tooltip;
     const tooltipTheme = resolver.descriptionTooltipTheme;
-    const panelTheme = resolver.toolOptionsPanelTheme?.toolOptionsPanel;
     const previewOptionsButton = (
         <button type="button"
             className={classNames(styles.previewOptionsButton, previewOptionsOpen && styles.selected)}

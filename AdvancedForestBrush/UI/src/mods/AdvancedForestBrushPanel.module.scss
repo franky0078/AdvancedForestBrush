@@ -1,3 +1,4 @@
+:global([data-afb-previous-tool-panel]) { display:none !important; }
 .panel { position:fixed !important; top:auto !important; width:380rem !important; min-width:380rem !important; max-width:380rem !important; height:auto !important; margin:0 !important; padding:0 !important; overflow:visible !important; z-index:80; color:#eaf1f5; }
 .editorPanel { left:12rem; right:auto !important; bottom:78rem; }
 .editorDragGrip { position:absolute; top:0; bottom:0; left:45rem; right:90rem; display:flex; align-items:center; justify-content:center; cursor:move; }
