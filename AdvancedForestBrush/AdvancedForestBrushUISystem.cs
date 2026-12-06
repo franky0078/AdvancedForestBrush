@@ -12,6 +12,9 @@ namespace AdvancedForestBrush
 {
     public partial class AdvancedForestBrushUISystem : UISystemBase
     {
+        private enum PlacementMode { Brush, Single, Avenue }
+
+        private static PlacementMode s_LastPlacementMode;
         private ToolSystem m_ToolSystem;
         private ObjectToolSystem m_ObjectToolSystem;
         private ForestAvenueToolSystem m_AvenueTool;
@@ -315,15 +318,23 @@ namespace AdvancedForestBrush
                 m_ObjectToolSystem.TrySetPrefab(m_AvenueTool.GetPrefab());
                 m_ObjectToolSystem.mode = ObjectToolSystem.Mode.Brush;
                 m_ToolSystem.activeTool = m_ObjectToolSystem;
+                s_LastPlacementMode = PlacementMode.Brush;
                 return;
             }
 
-            if (!CanUseAvenue() || !m_AvenueTool.StartPlantSelection(m_ToolSystem.activePrefab)) return;
+            if (CanUseAvenue()) TryEnterAvenue(m_ToolSystem.activePrefab);
+        }
+
+        private bool TryEnterAvenue(PrefabBase prefab)
+        {
+            if (!m_AvenueTool.StartPlantSelection(prefab)) return false;
 
             if (ForestBrushState.SingleTreeMode) SetSingleTreeMode(false);
             ForestBrushState.HasValidCursor = false;
             m_ShortcutAddFrames = 0;
             m_ToolSystem.activeTool = m_AvenueTool;
+            s_LastPlacementMode = PlacementMode.Avenue;
+            return true;
         }
 
         private void AddAvenueOption(string name, System.Func<Setting, int> getter,
@@ -499,9 +510,18 @@ namespace AdvancedForestBrush
             m_PreviousBrushStrength = m_ObjectToolSystem.brushStrength;
             m_OwnsObjectToolState = true;
 
+            PrefabBase selectedVegetation = m_ToolSystem.activePrefab;
             m_ToolSystem.selected = Entity.Null;
             m_ObjectToolSystem.mode = ObjectToolSystem.Mode.Brush;
             m_ToolSystem.activeTool = m_ObjectToolSystem;
+
+            // Keep the last explicit tool choice in memory. Brush shape and dimensions
+            // already live in ForestBrushState for the duration of the game process.
+            if (s_LastPlacementMode == PlacementMode.Avenue)
+                TryEnterAvenue(selectedVegetation);
+            else if (s_LastPlacementMode == PlacementMode.Single && CanUseSingleTree())
+                SetSingleTreeMode(true);
+
             ForestBrushInput.Activate();
         }
 
@@ -555,6 +575,7 @@ namespace AdvancedForestBrush
         private void SetSingleTreeMode(bool enabled)
         {
             ForestBrushState.SingleTreeMode = enabled;
+            s_LastPlacementMode = enabled ? PlacementMode.Single : PlacementMode.Brush;
             ForestBrushState.HasValidCursor = false;
             m_ObjectToolSystem.mode = enabled ? ObjectToolSystem.Mode.Create : ObjectToolSystem.Mode.Brush;
             if (enabled)
@@ -575,6 +596,10 @@ namespace AdvancedForestBrush
             if (ForestBrushState.SingleTreeMode)
             {
                 SetSingleTreeMode(false);
+            }
+            else if (!AvenueActive)
+            {
+                s_LastPlacementMode = PlacementMode.Brush;
             }
 
             if (ForestBrushState.Shape == ForestBrushShape.Circle ||
@@ -655,7 +680,8 @@ namespace AdvancedForestBrush
 
         protected override void OnStopRunning()
         {
-            TryCloseEditorBrush();
+            if (!TryCloseEditorBrush() && m_OwnsObjectToolState)
+                ClosePanel(true);
             Mod.SavePendingSettings();
             base.OnStopRunning();
         }
