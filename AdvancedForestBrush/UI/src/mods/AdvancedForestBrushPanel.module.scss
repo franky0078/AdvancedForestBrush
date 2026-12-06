@@ -139,3 +139,8 @@
 .vegetationActions { display:flex; align-items:stretch; width:100%; margin:0 0 6rem; }
 .vegetationActions .paletteToggle { flex:1 1 0; width:0; min-width:0; margin:0; padding:3rem 5rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .vegetationActions .paletteToggle + .paletteToggle { margin-left:6rem; }
+
+.vegetationShortcutRow { min-height:27rem; }
+.vegetationActions .vegetationAction { flex:1 1 0; min-width:0; min-height:27rem; }
+.vegetationAction + .vegetationAction { margin-left:6rem; }
+.vegetationActions .vegetationAction .paletteToggle { flex:none; box-sizing:border-box; width:100%; height:27rem; }

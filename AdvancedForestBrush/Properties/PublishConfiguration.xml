@@ -129,7 +129,7 @@ When reporting a problem, please include:
 
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/advanced-forest-brush.1942302/" />
 
-	<ModVersion Value="1.5.0" />
+	<ModVersion Value="1.5.1" />
 	<GameVersion Value="1.7.*" />
 
 	
@@ -138,8 +138,9 @@ When reporting a problem, please include:
 
 	<ChangeLog>Latest changes:
 
-- added an advanced forest brush button to the editor toolbar. It opens the brush panel and selects the Foliage category in the Asset Browser.
-- added dead as a selectable tree age</ChangeLog>
+- vegetation profiles now save to ModsData/AdvancedForestBrush/VegetationProfiles.json.
+Existing profiles are migrated automatically if there’s no valid profile file at the new location.
+- performance improvements for tooltips</ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AdvancedForestBrush" />

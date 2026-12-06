@@ -85,7 +85,7 @@ namespace AdvancedForestBrush
             {
                 if (Mod.Settings == null) return;
                 Mod.Settings.RandomVegetationRotation = !Mod.Settings.RandomVegetationRotation;
-                Mod.Settings.ApplyAndSave();
+                Mod.MarkSettingsForSave();
             }));
             AddRotationOption("RandomRotationMin", settings => settings.RandomRotationMin,
                 (settings, value) => settings.RandomRotationMin = value, 0);
@@ -249,7 +249,7 @@ namespace AdvancedForestBrush
             {
                 if (Mod.Settings == null) return;
                 Mod.Settings.FillVegetationGaps = !Mod.Settings.FillVegetationGaps;
-                Mod.Settings.ApplyAndSave();
+                Mod.MarkSettingsForSave();
             }));
             AddBinding(new TriggerBinding<int>(Mod.Id, "SetVegetationSpacing", Mod.SetVegetationSpacing));
             AddBinding(new TriggerBinding<string>(Mod.Id, "SavePaletteWindowLayout", SavePaletteWindowLayout));
@@ -430,7 +430,7 @@ namespace AdvancedForestBrush
             settings.TreeAgeMask = ages;
             if (settings.TreeAgeMask != previousAges)
             {
-                settings.ApplyAndSave();
+                Mod.MarkSettingsForSave();
             }
         }
 
@@ -656,6 +656,7 @@ namespace AdvancedForestBrush
         protected override void OnStopRunning()
         {
             TryCloseEditorBrush();
+            Mod.SavePendingSettings();
             base.OnStopRunning();
         }
 

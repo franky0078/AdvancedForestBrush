@@ -13,6 +13,9 @@ namespace AdvancedForestBrush
 {
     internal sealed class ForestVegetationProfiles
     {
+        private const string ProfileFileName = "VegetationProfiles.json";
+        private const string LegacyProfileFileName = "SpeciesProfiles.json";
+
         private readonly DataContractJsonSerializer m_Serializer = new DataContractJsonSerializer(typeof(ProfileList));
         private readonly EntityManager m_Entities;
         private readonly PrefabSystem m_Prefabs;
@@ -31,8 +34,9 @@ namespace AdvancedForestBrush
         public int MissingVegetation { get; private set; }
         public bool StorageError { get; private set; }
 
-        private static string StorageDirectory => Path.Combine(Application.persistentDataPath, Mod.Id);
-        private static string StoragePath => Path.Combine(StorageDirectory, "VegetationProfiles.json");
+        private static string StorageDirectory => Path.Combine(Application.persistentDataPath, "ModsData", Mod.Id);
+        private static string StoragePath => Path.Combine(StorageDirectory, ProfileFileName);
+        private static string LegacyStorageDirectory => Path.Combine(Application.persistentDataPath, Mod.Id);
         public string ActiveName => m_ActiveName;
 
         public bool CanUpdate
@@ -257,8 +261,9 @@ namespace AdvancedForestBrush
                         Mod.Log?.Warn($"Unreadable vegetation profile data was copied to '{backup}'.");
                     }
 
-                    string oldPath = Path.Combine(StorageDirectory, "SpeciesProfiles.json");
-                    data = ParseProfiles(ReadIfPresent(oldPath), oldPath) ??
+                    data = ReadProfileFile(Path.Combine(LegacyStorageDirectory, ProfileFileName)) ??
+                        ReadProfileFile(Path.Combine(StorageDirectory, LegacyProfileFileName)) ??
+                        ReadProfileFile(Path.Combine(LegacyStorageDirectory, LegacyProfileFileName)) ??
                         ParseProfiles(string.IsNullOrWhiteSpace(Mod.Settings.SpeciesProfiles) ? null : Mod.Settings.SpeciesProfiles,
                             "previous mod settings");
                 }
@@ -275,6 +280,8 @@ namespace AdvancedForestBrush
                 Mod.Log?.Warn($"Could not read Advanced Forest Brush profiles at '{StoragePath}': {ex.Message}");
             }
         }
+
+        private ProfileList ReadProfileFile(string path) => ParseProfiles(ReadIfPresent(path), path);
 
         private ProfileList ParseProfiles(string storage, string source)
         {

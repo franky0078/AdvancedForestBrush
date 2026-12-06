@@ -94,6 +94,25 @@ const NATURAL_AGE_MASK =
 
 const fire = (name: string, ...args: any[]) => trigger(mod.id, name, ...args);
 
+const observePanelLayout = (panel: HTMLElement, update: () => void) => {
+    let frame: number | undefined;
+    const schedule = () => {
+        if (frame !== undefined) return;
+        frame = window.requestAnimationFrame(() => {
+            frame = undefined;
+            update();
+        });
+    };
+    const observer = new MutationObserver(schedule);
+    observer.observe(panel, { childList: true, subtree: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+        observer.disconnect();
+        window.removeEventListener("resize", schedule);
+        if (frame !== undefined) window.cancelAnimationFrame(frame);
+    };
+};
+
 type GlyphName =
     | "singleTree"
     | "circle"
@@ -619,13 +638,7 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
             if (next.left !== rect.left || next.bottom !== bottom) setEditorPosition(next);
         };
         keepInView();
-        const observer = new MutationObserver(keepInView);
-        observer.observe(panel, { childList: true, subtree: true });
-        window.addEventListener("resize", keepInView);
-        return () => {
-            observer.disconnect();
-            window.removeEventListener("resize", keepInView);
-        };
+        return observePanelLayout(panel, keepInView);
     }, [editor, panelVisible]);
 
     useEffect(() => {
@@ -656,29 +669,25 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
             end();
         };
     }, [editor, panelVisible]);
-    // Keep the popup outside the main panel's backdrop-filter root.
-    useEffect(() => {
-        if (!panelVisible || !previewOptionsOpen) return;
+    // Keep the popup outside the panel's blur layer and position it before it is painted.
+    useLayoutEffect(() => {
+        const panel = panelRef.current;
+        if (!panelVisible || !previewOptionsOpen || !panel) return;
         const updatePosition = () => {
-            const rect = panelRef.current?.getBoundingClientRect();
+            const rect = panel.getBoundingClientRect();
             const menu = previewMenuRef.current;
-            if (!rect || !menu) return;
+            if (!menu) return;
             const gap = rect.width * 8 / 380;
             const left = rect.right + gap + menu.offsetWidth <= window.innerWidth
                 ? rect.right + gap : rect.left - gap - menu.offsetWidth;
-            setPreviewMenuPosition({
+            const next = {
                 left: Math.max(0, left),
                 top: Math.max(0, Math.min(rect.top, window.innerHeight - menu.offsetHeight - gap))
-            });
+            };
+            setPreviewMenuPosition(current => current.left === next.left && current.top === next.top ? current : next);
         };
         updatePosition();
-        const observer = new MutationObserver(updatePosition);
-        if (panelRef.current) observer.observe(panelRef.current, { attributes: true, childList: true, subtree: true });
-        window.addEventListener("resize", updatePosition);
-        return () => {
-            observer.disconnect();
-            window.removeEventListener("resize", updatePosition);
-        };
+        return observePanelLayout(panel, updatePosition);
     }, [panelVisible, previewOptionsOpen, panelPosition?.left, panelPosition?.bottom]);
     const paletteRef = useRef<HTMLDivElement | null>(null);
     const paletteDragOffset = useRef<{ x: number; y: number } | null>(null);
@@ -945,8 +954,12 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
             brushStrengthTitle
         ].map(normalizeLabel).filter(Boolean));
 
+        const brushLabels = Array.from(externalBrushLabels);
+        const belongsToBrush = (node: Node) =>
+            panelRef.current?.contains(node) || paletteRef.current?.contains(node) ||
+            previewMenuRef.current?.contains(node);
         const hideExternalBrushRow = (element: HTMLElement) => {
-            if (panelRef.current?.contains(element) ||
+            if (belongsToBrush(element) ||
                 !externalBrushLabels.has(normalizeLabel(element.textContent || ""))) return;
 
             const row = element.parentElement;
@@ -958,13 +971,14 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
 
         document.querySelectorAll<HTMLElement>("div,span").forEach(hideExternalBrushRow);
         const observer = new MutationObserver(records => {
-            const ownPanel = panelRef.current;
             for (const record of records) {
-                if (ownPanel?.contains(record.target)) continue;
+                if (belongsToBrush(record.target)) continue;
                 for (const node of Array.from(record.addedNodes)) {
-                    if (ownPanel?.contains(node)) continue;
+                    if (belongsToBrush(node)) continue;
 
                     if (node instanceof HTMLElement) {
+                        const text = normalizeLabel(node.textContent || "");
+                        if (!brushLabels.some(label => text.includes(label))) continue;
                         if (node.matches("div,span")) hideExternalBrushRow(node);
                         node.querySelectorAll<HTMLElement>("div,span").forEach(hideExternalBrushRow);
                     } else if (node.nodeType === Node.TEXT_NODE &&
@@ -1100,6 +1114,23 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
         return Tooltip
             ? <Tooltip key={glyph} tooltip={<><div className={tooltipTheme?.title}>{title}</div><div className={tooltipTheme?.content}>{description}</div></>}>{button}</Tooltip>
             : <span key={glyph}>{button}</span>;
+    };
+
+    const vegetationAction = (label: string, description: string, selected: boolean, onClick: () => void) => {
+        const button = (
+            <button type="button" className={classNames(styles.paletteToggle, selected && styles.selected)}
+                aria-pressed={selected} title={Tooltip ? undefined : description} onClick={onClick}>
+                {label}
+            </button>
+        );
+        return <div className={styles.vegetationAction}>
+            {Tooltip
+                ? <Tooltip tooltip={<>
+                    <div className={tooltipTheme?.title}>{label}</div>
+                    <div className={tooltipTheme?.content}>{description}</div>
+                </>}>{button}</Tooltip>
+                : button}
+        </div>;
     };
 
     const noiseGlyphs: GlyphName[] = ["uniform", "natural", "clusters", "clearings", "edge"];
@@ -1271,25 +1302,14 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
                         </div>
 
                         <div className={styles.divider} />
-                        <div className={styles.vegetationActions}>
-                            {!singleTree && <button type="button"
-                                className={classNames(styles.paletteToggle, vegetationPaletteActive && styles.selected)}
-                                aria-pressed={vegetationPaletteActive}
-                                title={vegetationPaletteActive ? t.closeVegetation : t.openVegetation}
-                                onClick={togglePalette}
-                            >{vegetationPaletteActive ? t.closeVegetation : t.openVegetation}</button>}
-                            {!singleTree && !avenue && <button type="button"
-                                className={classNames(styles.paletteToggle, fillVegetationGaps && styles.selected)}
-                                aria-pressed={fillVegetationGaps}
-                                title={t.fillGapsTip}
-                                onClick={() => fire("ToggleFillVegetationGaps")}
-                            >{t.fillGaps}</button>}
-                            <button type="button"
-                                className={classNames(styles.paletteToggle, randomVegetationRotation && styles.selected)}
-                                aria-pressed={randomVegetationRotation}
-                                title={t.randomRotationTip}
-                                onClick={() => fire("ToggleRandomVegetationRotation")}
-                            >{t.randomRotation}</button>
+                        <div className={classNames(styles.vegetationActions, styles.vegetationShortcutRow)}>
+                            {!singleTree && vegetationAction(
+                                vegetationPaletteActive ? t.closeVegetation : t.openVegetation,
+                                t.vegetationHint, vegetationPaletteActive, togglePalette)}
+                            {!singleTree && !avenue && vegetationAction(t.fillGaps, t.fillGapsTip,
+                                fillVegetationGaps, () => fire("ToggleFillVegetationGaps"))}
+                            {vegetationAction(t.randomRotation, t.randomRotationTip,
+                                randomVegetationRotation, () => fire("ToggleRandomVegetationRotation"))}
                         </div>
 
                         {!singleTree && !avenue && fillVegetationGaps &&
