@@ -4,9 +4,9 @@ Advanced Forest Brush expands vegetation placement
 
 
 <p align="center">
-  <img src="AdvancedForestBrush/Properties/Screenshot01.jpg"
+  <img src="AdvancedForestBrush/Properties/Thumbnail.jpg"
        alt="Advanced Forest Brush"
-       width="600">
+       width="500">
 </p>
 
 
