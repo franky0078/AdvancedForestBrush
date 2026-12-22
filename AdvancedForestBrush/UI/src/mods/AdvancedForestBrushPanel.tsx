@@ -2,7 +2,7 @@ import { bindValue, trigger, useValue } from "cs2/api";
 import { Portal } from "cs2/ui";
 import { useLocalization } from "cs2/l10n";
 import classNames from "classnames";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import mod from "../../mod.json";
 import forestIcon from "../images/AdvancedForestBrushEditorIcon.svg";
@@ -353,11 +353,12 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
         }
     }, [activeVegetationProfile]);
     const profileName = profileDraft.trim();
-    let profileNames: string[] = [];
-    try {
-        const parsed = JSON.parse(profileNamesJson || "[]");
-        if (Array.isArray(parsed)) profileNames = parsed.filter((item): item is string => typeof item === "string");
-    } catch { }
+    const profileNames = useMemo(() => {
+        try {
+            const parsed = JSON.parse(profileNamesJson || "[]");
+            return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+        } catch { return []; }
+    }, [profileNamesJson]);
     const profileNameTaken = profileNames.includes(profileName);
     const toggleProfileRow = (row: "saved" | "new") => {
         pendingProfile.current = null;
@@ -367,25 +368,28 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
     };
     const vegetationPaletteJson = useValue(vegetationPalette$);
     const vegetationIconsJson = useValue(vegetationIcons$);
-    let vegetationIcons: string[] = [];
-    try {
-        const parsed = JSON.parse(vegetationIconsJson || "[]");
-        if (Array.isArray(parsed)) vegetationIcons = parsed.map(item => typeof item === "string" ? item : "");
-    } catch { }
+    const vegetationIcons = useMemo(() => {
+        try {
+            const parsed = JSON.parse(vegetationIconsJson || "[]");
+            return Array.isArray(parsed) ? parsed.map(item => typeof item === "string" ? item : "") : [];
+        } catch { return []; }
+    }, [vegetationIconsJson]);
     const vegetationWeightsJson = useValue(vegetationWeights$);
-    let vegetationWeights: number[] = [];
-    try {
-        const parsed = JSON.parse(vegetationWeightsJson || "[]");
-        if (Array.isArray(parsed)) vegetationWeights = parsed;
-    } catch { }
+    const vegetationWeights = useMemo(() => {
+        try {
+            const parsed = JSON.parse(vegetationWeightsJson || "[]");
+            return Array.isArray(parsed) ? parsed as number[] : [];
+        } catch { return []; }
+    }, [vegetationWeightsJson]);
     const vegetationPaletteActive = useValue(vegetationPaletteActive$);
     const paletteWindowLayout = useValue(paletteWindowLayout$);
     const addableVegetationIndex = useValue(addableVegetationIndex$);
-    let vegetationPalette: string[] = [];
-    try {
-        const parsed = JSON.parse(vegetationPaletteJson || "[]");
-        if (Array.isArray(parsed)) vegetationPalette = parsed.filter((item): item is string => typeof item === "string");
-    } catch { }
+    const vegetationPalette = useMemo(() => {
+        try {
+            const parsed = JSON.parse(vegetationPaletteJson || "[]");
+            return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+        } catch { return []; }
+    }, [vegetationPaletteJson]);
     const singleTreeAvailable = useValue(singleTreeAvailable$);
     const singleTree = useValue(singleTreeMode$);
     const avenue = useValue(avenueMode$);
@@ -467,11 +471,12 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
     const polygonClosed = useValue(polygonClosed$);
     const loc = (key: string, fallback: string) =>
         translate(`AdvancedForestBrush.UI.${key}`, fallback) ?? fallback;
-    let avenueTrees: string[] = [];
-    try {
-        const parsed = JSON.parse(avenueSelectionNames);
-        if (Array.isArray(parsed)) avenueTrees = parsed.filter((item): item is string => typeof item === "string");
-    } catch { }
+    const avenueTrees = useMemo(() => {
+        try {
+            const parsed = JSON.parse(avenueSelectionNames || "[]");
+            return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+        } catch { return []; }
+    }, [avenueSelectionNames]);
     const avenueTreeNames = avenueTrees.map(name => translate(`Assets.NAME[${name}]`, name) ?? name);
     const toolModeTitle =
         translate("Toolbar.TOOL_MODE_TITLE", "Tool Mode") ?? "Tool Mode";
@@ -889,17 +894,22 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
         };
 
         find();
-        const observer = new MutationObserver(() => {
-            if (!mount.isConnected) find();
-        });
+        let frame: number | undefined;
+        const scheduleFind = () => {
+            if (mount.isConnected || frame !== undefined) return;
+            frame = window.requestAnimationFrame(() => {
+                frame = undefined;
+                if (!mount.isConnected) find();
+            });
+        };
+        const observer = new MutationObserver(scheduleFind);
         observer.observe(document.body, { childList: true, subtree: true });
 
-        const timer = window.setInterval(() => {
-            if (!mount.isConnected) find();
-        }, 250);
+        const timer = window.setInterval(scheduleFind, 250);
         return () => {
             observer.disconnect();
             window.clearInterval(timer);
+            if (frame !== undefined) window.cancelAnimationFrame(frame);
             fire("SetPointerOverUI", false);
             mount.remove();
         };
@@ -964,7 +974,7 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
     }, [editor, panelVisible, visible, target, toolModeTitle, panelTheme]);
 
     useEffect(() => {
-        if (!panelVisible) return;
+        if (!panelVisible || (!visible && !editor)) return;
 
         const hiddenRows = new Map<HTMLElement, string>();
         const normalizeLabel = (value: string) =>
@@ -1029,7 +1039,7 @@ export const AdvancedForestBrushPanel = ({ editor = false }: { editor?: boolean 
                 row.style.display = display;
             }
         };
-    }, [panelVisible, brushSizeTitle, brushStrengthTitle]);
+    }, [panelVisible, visible, editor, brushSizeTitle, brushStrengthTitle]);
 
     if (!visible && !(editor && panelVisible)) return null;
 

@@ -56,8 +56,10 @@ export function markAvenueSelection(assetsJson: string, selectedClass: string, u
             if (next.get(control) !== asset)
                 control.classList.remove(asset.selected ? selectedClass : unselectedClass);
         }
-        for (const [control, asset] of next)
-            control.classList.add(asset.selected ? selectedClass : unselectedClass);
+        for (const [control, asset] of next) {
+            const cssClass = asset.selected ? selectedClass : unselectedClass;
+            if (!control.classList.contains(cssClass)) control.classList.add(cssClass);
+        }
 
         marked = next;
     };
@@ -81,18 +83,48 @@ export function markAvenueSelection(assetsJson: string, selectedClass: string, u
     refresh();
     document.addEventListener("mousedown", onAssetClick, true);
     document.addEventListener("click", onAssetClick, true);
+    const isSelectedContent = (element: Element) => {
+        if (element.matches(catalogEntrySelector))
+            return byId.has(Number(element.getAttribute("data-catalog-entry")));
+        const source = element.matches("img") ? element.getAttribute("src") : null;
+        return !!source && !!byImage.get(imagePath(source));
+    };
+    const isMarkedContext = (element: Element) => {
+        const entry = element.closest(catalogEntrySelector);
+        const control = entry ? catalogAssetControl(entry) : element.closest(vanillaControlSelector);
+        return !!control && marked.has(control);
+    };
+    const containsSelectedContent = (node: Node) => {
+        if (!(node instanceof Element)) return false;
+        if (isSelectedContent(node) || marked.has(node)) return true;
+        for (const control of marked.keys()) {
+            if (node.contains(control)) return true;
+        }
+        return Array.from(node.querySelectorAll(assetContentSelector)).some(isSelectedContent);
+    };
+
+    // Ignore unrelated image and tooltip mutations elsewhere in the game UI.
     const observer = new MutationObserver(changes => {
         if (frame !== undefined) return;
-        const assetsChanged = changes.some(change => change.type === "attributes" ||
-            [...Array.from(change.addedNodes), ...Array.from(change.removedNodes)].some(node =>
-                node instanceof Element && (node.matches(assetContentSelector) ||
-                    node.querySelector(assetContentSelector) !== null)));
+        const assetsChanged = changes.some(change => {
+            if (!(change.target instanceof Element)) return false;
+            if (change.type === "attributes") {
+                return isSelectedContent(change.target) || isMarkedContext(change.target) ||
+                    marked.has(change.target) ||
+                    (change.attributeName === "data-catalog-entry" &&
+                        byId.has(Number(change.oldValue)));
+            }
+            return isMarkedContext(change.target) || isSelectedContent(change.target) ||
+                Array.from(change.addedNodes).some(containsSelectedContent) ||
+                Array.from(change.removedNodes).some(containsSelectedContent);
+        });
         if (assetsChanged) frame = window.requestAnimationFrame(refresh);
     });
     observer.observe(document.body, {
         childList: true,
         subtree: true,
         attributes: true,
+        attributeOldValue: true,
         attributeFilter: ["src", "data-catalog-entry"]
     });
 

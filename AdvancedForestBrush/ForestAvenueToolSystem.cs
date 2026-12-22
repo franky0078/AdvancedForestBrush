@@ -28,6 +28,14 @@ namespace AdvancedForestBrush
 {
     public partial class ForestAvenueToolSystem : ToolBaseSystem
     {
+        private const float CandidateClearance = 1.25f;
+        private const float GeometryRefreshInterval = 0.1f;
+        private float m_RowEdgeOffset;
+        private int m_RejectedTerrain, m_RejectedWater, m_RejectedSpacing, m_RejectedObjects, m_RejectedNetworks;
+        private readonly Dictionary<int2, int> m_CandidateCells = new Dictionary<int2, int>();
+        private readonly List<int> m_CandidateLinks = new List<int>();
+        private readonly Dictionary<Entity, (bool Valid, Bezier4x3 Curve, float Width)> m_NetworkCache =
+            new Dictionary<Entity, (bool, Bezier4x3, float)>();
         private readonly List<PlantPlacement> m_Candidates = new List<PlantPlacement>();
         private readonly List<PlantPlacement> m_Positions = new List<PlantPlacement>();
         private readonly List<PlantPlacement> m_PreviousPositions = new List<PlantPlacement>();
@@ -49,6 +57,8 @@ namespace AdvancedForestBrush
         private readonly List<Entity> m_SelectedRoads = new List<Entity>();
         private readonly List<RoadSegment> m_Roads = new List<RoadSegment>();
         private uint m_PreviewSignature;
+        private uint m_SelectedGeometry;
+        private float m_NextGeometryRefresh;
         private float m_PreviewJunctionDistance;
         private float m_GapUpdateAfter;
         private bool m_PreviewBuilt;
@@ -301,7 +311,13 @@ namespace AdvancedForestBrush
             }
 
             Setting settings = Mod.Settings;
-            uint geometry = CollectSelectedRoads();
+            float now = UnityEngine.Time.unscaledTime;
+            if (!m_PreviewBuilt || confirm || now >= m_NextGeometryRefresh)
+            {
+                m_SelectedGeometry = CollectSelectedRoads();
+                m_NextGeometryRefresh = now + GeometryRefreshInterval;
+            }
+            uint geometry = m_SelectedGeometry;
             showHover = showHover && !m_SelectedRoads.Contains(hoveredRoad);
             if (m_Roads.Count == 0)
             {
@@ -313,7 +329,7 @@ namespace AdvancedForestBrush
             bool refreshCandidates = !m_PreviewBuilt || signature != m_PreviewSignature;
             float junctionDistance = settings.AvenueJunctionDistance;
             bool gapChanged = junctionDistance != m_PreviewJunctionDistance;
-            if (refreshCandidates || confirm || (gapChanged && UnityEngine.Time.unscaledTime >= m_GapUpdateAfter))
+            if (refreshCandidates || confirm || (gapChanged && now >= m_GapUpdateAfter))
             {
                 m_PreviousPositions.Clear();
                 m_PreviousPositions.AddRange(m_Positions);
@@ -395,8 +411,10 @@ namespace AdvancedForestBrush
                     math.hash(curve.c), math.hash(curve.d)));
                 uint profile = math.hash(new uint3(math.asuint(halfWidth),
                     segment.StartMouth.GeometryHash(), segment.EndMouth.GeometryHash()));
-                geometry = math.hash(new uint4(geometry, shape, profile,
-                    math.hash(new int4(road.Index, road.Version, edge.m_Start.Index, edge.m_End.Index))));
+                uint identity = math.hash(new uint3(math.hash(new int2(road.Index, road.Version)),
+                    math.hash(new int2(edge.m_Start.Index, edge.m_Start.Version)),
+                    math.hash(new int2(edge.m_End.Index, edge.m_End.Version))));
+                geometry = math.hash(new uint4(geometry, shape, profile, identity));
             }
             return geometry;
         }
@@ -523,8 +541,18 @@ namespace AdvancedForestBrush
         private void BuildCandidates(Setting settings)
         {
             m_Candidates.Clear();
+            m_CandidateCells.Clear();
+            m_CandidateLinks.Clear();
+            m_NetworkCache.Clear();
             CollectPlantWeights();
             if (m_Plants.Count == 0) return;
+
+            // Every species uses the same road-edge offset, including randomly rotated plants.
+            m_RowEdgeOffset = settings.AvenueOffset;
+            foreach (var plant in m_Plants)
+                m_RowEdgeOffset = math.max(m_RowEdgeOffset, MaximumRoadFacingFootprint(plant.Prefab));
+
+            m_RejectedTerrain = m_RejectedWater = m_RejectedSpacing = m_RejectedObjects = m_RejectedNetworks = 0;
             var objects = m_ObjectSearch.GetStaticSearchTree(true, out JobHandle objectsReady);
             var networks = m_NetSearch.GetNetSearchTree(true, out JobHandle networksReady);
             var water = m_Water.GetSurfaceData(out JobHandle waterReady);
@@ -538,6 +566,8 @@ namespace AdvancedForestBrush
                 AddSegmentPositions(m_Roads[i], reversed?[i] == true, settings,
                     objects, networks, obstacles, ref terrain, ref water);
             }
+            if (Mod.DiagnosticLoggingEnabled)
+                Mod.LogDiagnosticInfo($"Avenue preview: roads={m_Roads.Count}, species={m_Plants.Count}, spacing={settings.AvenueSpacing:F1}, edgeOffset={m_RowEdgeOffset:F2}, candidates={m_Candidates.Count}, rejected terrain={m_RejectedTerrain}, water={m_RejectedWater}, spacing={m_RejectedSpacing}, objects={m_RejectedObjects}, networks={m_RejectedNetworks}");
         }
 
         private void AddSegmentPositions(RoadSegment road, bool reverse, Setting settings,
@@ -586,7 +616,7 @@ namespace AdvancedForestBrush
         {
             Bezier4x3 curve = road.Curve;
             int steps = m_ArcLengths.Count - 1;
-            float signedOffset = side * (road.HalfWidth + settings.AvenueOffset);
+            float signedOffset = side * (road.HalfWidth + m_RowEdgeOffset);
             m_RowLengths.Clear();
             m_RowLengths.Add(0f);
             float2 previous = MathUtils.Position(curve, startT).xz + RoadLeft(curve, startT) * signedOffset;
@@ -672,16 +702,41 @@ namespace AdvancedForestBrush
         {
             Entity plant = SelectPlant(seed);
             quaternion rotation = PlantRotation(seed, settings);
-            float footprint = RoadFacingFootprint(plant, side, rotation);
-            float offset = road.HalfWidth + math.max(settings.AvenueOffset, footprint);
+            float offset = road.HalfWidth + m_RowEdgeOffset;
             float3 position = center + new float3(side.x, 0f, side.y) * offset;
             position.y = TerrainUtils.SampleHeight(ref terrain, position);
-            if (!math.isfinite(position.y) || math.abs(position.y - center.y) > math.max(3f, offset * 0.5f) ||
-                (water.isCreated && WaterUtils.SampleDepth(ref water, position) > 0.15f))
+            // Plants follow the terrain beside a ground-level road, even on a sloped verge.
+            if (!math.isfinite(position.y))
+            {
+                m_RejectedTerrain++;
                 return;
+            }
+            if (water.isCreated && WaterUtils.SampleDepth(ref water, position) > 0.15f)
+            {
+                m_RejectedWater++;
+                return;
+            }
 
-            const float clearance = 1.25f;
-            var extents = new float3(clearance, 2f, clearance);
+            int2 cell = (int2)math.floor(position.xz / CandidateClearance);
+            // Only candidates in the same or adjacent cells can overlap.
+            for (int z = -1; z <= 1; z++)
+            {
+                for (int x = -1; x <= 1; x++)
+                {
+                    if (!m_CandidateCells.TryGetValue(cell + new int2(x, z), out int index)) continue;
+                    for (; index >= 0; index = m_CandidateLinks[index])
+                    {
+                        if (math.distancesq(position.xz, m_Candidates[index].Position.xz) <
+                            CandidateClearance * CandidateClearance)
+                        {
+                            m_RejectedSpacing++;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            var extents = new float3(CandidateClearance, 2f, CandidateClearance);
             var visitor = new ObstacleVisitor
             {
                 Bounds = new Bounds3(position - extents, position + extents),
@@ -692,27 +747,35 @@ namespace AdvancedForestBrush
             objects.Iterate(ref visitor, 0);
             foreach (Entity entity in obstacles)
             {
-                if (IsLive(entity)) return;
+                if (IsLive(entity))
+                {
+                    m_RejectedObjects++;
+                    return;
+                }
             }
 
             obstacles.Clear();
             networks.Iterate(ref visitor, 0);
             foreach (Entity entity in obstacles)
             {
-                if (!TryGetNetwork(entity, false, out _, out Bezier4x3 curve, out float width))
-                    continue;
+                if (!m_NetworkCache.TryGetValue(entity, out var network))
+                {
+                    bool valid = TryGetNetwork(entity, false, out _, out Bezier4x3 curve, out float width);
+                    network = (valid, curve, width);
+                    m_NetworkCache.Add(entity, network);
+                }
+                if (!network.Valid) continue;
 
-                float margin = entity == road.Road ? -0.2f : clearance;
-                if (MathUtils.Distance(curve.xz, position.xz, out _) < width + margin)
+                float margin = entity == road.Road ? -0.2f : CandidateClearance;
+                if (MathUtils.Distance(network.Curve.xz, position.xz, out _) < network.Width + margin)
+                {
+                    m_RejectedNetworks++;
                     return;
+                }
             }
 
-            foreach (PlantPlacement placed in m_Candidates)
-            {
-                if (math.distancesq(position.xz, placed.Position.xz) < clearance * clearance)
-                    return;
-            }
-
+            m_CandidateLinks.Add(m_CandidateCells.TryGetValue(cell, out int head) ? head : -1);
+            m_CandidateCells[cell] = m_Candidates.Count;
             m_Candidates.Add(new PlantPlacement
             {
                 Position = position,
@@ -723,11 +786,10 @@ namespace AdvancedForestBrush
             });
         }
 
-        private float RoadFacingFootprint(Entity plant, float2 side, quaternion rotation)
+        private float MaximumRoadFacingFootprint(Entity plant)
         {
             if (!EntityManager.TryGetComponent(plant, out ObjectGeometryData geometry)) return 0f;
 
-            float2 inward = math.rotate(math.inverse(rotation), new float3(-side.x, 0f, -side.y)).xz;
             bool hasLegs = Game.Objects.ObjectUtils.GetStandingLegCount(geometry, out int legCount);
             float reach = 0f;
             if (!hasLegs || (geometry.m_Flags & ObjectGeometryFlags.IgnoreBottomCollision) == 0)
@@ -735,18 +797,18 @@ namespace AdvancedForestBrush
                 if ((geometry.m_Flags & ObjectGeometryFlags.Circular) != 0)
                     reach = geometry.m_Size.x * 0.5f;
                 else
-                    reach = math.csum(math.max(geometry.m_Bounds.min.xz * inward, geometry.m_Bounds.max.xz * inward));
+                    reach = math.length(math.max(math.abs(geometry.m_Bounds.min.xz), math.abs(geometry.m_Bounds.max.xz)));
             }
 
             if (hasLegs && (geometry.m_Flags & ObjectGeometryFlags.IgnoreLegCollision) == 0)
             {
                 float legReach = (geometry.m_Flags & ObjectGeometryFlags.CircularLeg) != 0
-                    ? geometry.m_LegSize.x * 0.5f : math.dot(geometry.m_LegSize.xz * 0.5f, math.abs(inward));
+                    ? geometry.m_LegSize.x * 0.5f : math.length(geometry.m_LegSize.xz * 0.5f);
                 var local = new ObjectTransform(float3.zero, quaternion.identity);
                 for (int i = 0; i < legCount; i++)
                 {
                     float2 leg = Game.Objects.ObjectUtils.GetStandingLegPosition(geometry, local, i).xz;
-                    reach = math.max(reach, math.dot(leg, inward) + legReach);
+                    reach = math.max(reach, math.length(leg) + legReach);
                 }
             }
 
@@ -861,6 +923,7 @@ namespace AdvancedForestBrush
             if (m_Positions.Count == 0) return;
 
             var commands = m_OutputBarrier.CreateCommandBuffer();
+            bool preserveAge = DecorationModeCompat.Get(m_ObjectTool);
             foreach (PlantPlacement plant in m_Positions)
             {
                 var ageRandom = new Unity.Mathematics.Random(math.max(1u, plant.Seed ^ 0x85ebca6bu));
@@ -881,11 +944,30 @@ namespace AdvancedForestBrush
                     m_ParentMesh = -1,
                     m_PrefabSubIndex = -1,
                     m_Probability = 100,
-                    m_IsDecoration = isTree && DecorationModeCompat.Get(m_ObjectTool),
+                    m_IsDecoration = isTree && preserveAge,
                     m_Age = isTree ? ToolUtils.GetRandomAge(ref ageRandom, (AgeMask)settings.TreeAgeMask) : 0f
                 });
                 commands.AddComponent(definition, default(Updated));
             }
+        }
+
+        private bool MatchesPreviewPosition(Entity prefab, float2 position)
+        {
+            int2 cell = (int2)math.floor(position / CandidateClearance);
+            for (int z = -1; z <= 1; z++)
+            {
+                for (int x = -1; x <= 1; x++)
+                {
+                    if (!m_CandidateCells.TryGetValue(cell + new int2(x, z), out int index)) continue;
+                    for (; index >= 0; index = m_CandidateLinks[index])
+                    {
+                        PlantPlacement plant = m_Candidates[index];
+                        if (plant.Prefab == prefab && plant.DistanceFromJunction >= m_PreviewJunctionDistance &&
+                            math.distancesq(plant.Position.xz, position) < 0.01f) return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private bool RememberPreviewObjects()
@@ -901,11 +983,12 @@ namespace AdvancedForestBrush
 
                 Entity prefab = EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
                 float2 position = EntityManager.GetComponentData<ObjectTransform>(entity).m_Position.xz;
-                if (m_Positions.Exists(plant => plant.Prefab == prefab &&
-                    math.distancesq(plant.Position.xz, position) < 0.01f))
+                if (MatchesPreviewPosition(prefab, position))
                     batch.Add(entity);
             }
 
+            if (Mod.DiagnosticLoggingEnabled)
+                Mod.LogDiagnosticInfo($"Avenue confirmation: planned={m_Positions.Count}, matched={batch.Count}, junctionFiltered={m_Candidates.Count - m_Positions.Count}");
             if (batch.Count == 0) return false;
             if (m_Undo.Count == 20) m_Undo.RemoveAt(0);
             m_Undo.Add(batch);
@@ -939,6 +1022,11 @@ namespace AdvancedForestBrush
             m_Roads.Clear();
             m_Candidates.Clear();
             m_Positions.Clear();
+            m_CandidateCells.Clear();
+            m_CandidateLinks.Clear();
+            m_NetworkCache.Clear();
+            m_SelectedGeometry = 0;
+            m_NextGeometryRefresh = 0f;
             m_PreviewBuilt = false;
             IsBlocked = false;
         }

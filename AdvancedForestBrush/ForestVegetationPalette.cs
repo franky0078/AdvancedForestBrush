@@ -18,7 +18,24 @@ namespace AdvancedForestBrush
         private static int TotalWeight;
         internal static uint Revision { get; private set; }
 
-        public static string WeightsJson => "[" + string.Join(",", Weights) + "]";
+        private static uint s_JsonRevision;
+        private static string s_NamesJson = "[]";
+        private static string s_IconsJson = "[]";
+        private static string s_WeightsJson = "[]";
+
+        private static void RefreshJson()
+        {
+            if (s_JsonRevision == Revision) return;
+            s_NamesJson = StringListJson(Names);
+            s_IconsJson = StringListJson(Icons);
+            s_WeightsJson = "[" + string.Join(",", Weights) + "]";
+            s_JsonRevision = Revision;
+        }
+
+        public static string WeightsJson
+        {
+            get { RefreshJson(); return s_WeightsJson; }
+        }
 
         public static void SetWeight(int index, int value)
         {
@@ -44,8 +61,15 @@ namespace AdvancedForestBrush
 
         internal static int GetWeight(int index) => Weights[index];
 
-        public static string NamesJson => StringListJson(Names);
-        public static string IconsJson => StringListJson(Icons);
+        public static string NamesJson
+        {
+            get { RefreshJson(); return s_NamesJson; }
+        }
+
+        public static string IconsJson
+        {
+            get { RefreshJson(); return s_IconsJson; }
+        }
 
         internal static string StringListJson(List<string> values)
         {

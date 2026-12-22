@@ -129,7 +129,7 @@ When reporting a problem, please include:
 
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/advanced-forest-brush.1942302/" />
 
-	<ModVersion Value="1.5.2" />
+	<ModVersion Value="1.5.3" />
 	<GameVersion Value="1.7.*" />
 
 	
@@ -137,8 +137,10 @@ When reporting a problem, please include:
 	<Dependency Id="74417" DisplayName="Unified Icon Library" Version="1.0.13" />
 
 	<ChangeLog>Latest changes:
-
-- save last used brush settings</ChangeLog>
+	
+- optimized avenue placement
+- improved performance when selecting multiple road segments.
+- reduced redundant road geometry calculations and collision checks </ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AdvancedForestBrush" />

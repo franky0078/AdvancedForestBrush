@@ -346,7 +346,7 @@ namespace AdvancedForestBrush
             {
                 if (Mod.Settings == null || !AvenueActive || getter(Mod.Settings) == value) return;
                 setter(Mod.Settings, value);
-                Mod.Settings.ApplyAndSave();
+                Mod.MarkSettingsForSave();
             }));
         }
 
@@ -363,7 +363,7 @@ namespace AdvancedForestBrush
                 float previous = getter(settings);
                 setter(settings, value);
                 if (getter(settings) == previous) return;
-                if (onChanged == null) settings.ApplyAndSave();
+                if (onChanged == null) Mod.MarkSettingsForSave();
                 else onChanged();
             }));
         }
